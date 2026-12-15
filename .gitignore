@@ -1,0 +1,17 @@
+﻿.vs/
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+!**/.env.example
+**/appsettings.Development.json
+**/*.db
+**/*.db-*
+**/*.bak
+**/pokemonlife.db*
+**/*.db
+**/*.db-*
+**/*.bak*
+**/*.csproj.user
