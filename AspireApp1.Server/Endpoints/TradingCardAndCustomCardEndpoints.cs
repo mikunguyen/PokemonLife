@@ -14,6 +14,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 
 namespace AspireApp1.Server.Endpoints;
 
@@ -51,7 +52,8 @@ public static class TradingCardAndCustomCardEndpoints
         // 2. POST /api/custom-cards/upload-image - Safe server-validated image upload
         group.MapPost("upload-image", async (
             HttpContext httpContext,
-            IWebHostEnvironment env) =>
+            IWebHostEnvironment env,
+            IConfiguration config) =>
         {
             var userId = GetCurrentUserId(httpContext);
             if (userId == null) return Results.Unauthorized();
@@ -86,7 +88,11 @@ public static class TradingCardAndCustomCardEndpoints
                 return Results.BadRequest(new { message = "Unsupported or invalid image file. Only genuine PNG, JPG, and WEBP images are permitted." });
             }
 
-            var storageDir = Path.Combine(env.ContentRootPath, "Storage", "CustomCards");
+            var configuredRoot = config["Storage:RootPath"];
+            var storageRoot = string.IsNullOrWhiteSpace(configuredRoot)
+                ? Path.Combine(env.ContentRootPath, "Storage")
+                : configuredRoot;
+            var storageDir = Path.Combine(storageRoot, "CustomCards");
             Directory.CreateDirectory(storageDir);
 
             var safeFileName = $"card-{userId.Value}-{Guid.NewGuid():N}{detected.Value.Extension}";
@@ -106,7 +112,7 @@ public static class TradingCardAndCustomCardEndpoints
         .WithName("UploadCustomCardImage");
 
         // 3. GET /api/custom-cards/media/{fileName} - Serve validated uploaded card artwork
-        group.MapGet("media/{fileName}", (string fileName, IWebHostEnvironment env) =>
+        group.MapGet("media/{fileName}", (string fileName, IWebHostEnvironment env, IConfiguration config) =>
         {
             if (string.IsNullOrWhiteSpace(fileName) || !SafeMediaFileRegex.IsMatch(fileName))
             {
@@ -114,7 +120,11 @@ public static class TradingCardAndCustomCardEndpoints
             }
 
             var cleanName = Path.GetFileName(fileName);
-            var storageDir = Path.GetFullPath(Path.Combine(env.ContentRootPath, "Storage", "CustomCards"));
+            var configuredRoot = config["Storage:RootPath"];
+            var storageRoot = string.IsNullOrWhiteSpace(configuredRoot)
+                ? Path.Combine(env.ContentRootPath, "Storage")
+                : configuredRoot;
+            var storageDir = Path.GetFullPath(Path.Combine(storageRoot, "CustomCards"));
             var fullPath = Path.GetFullPath(Path.Combine(storageDir, cleanName));
 
             if (!fullPath.StartsWith(storageDir, StringComparison.OrdinalIgnoreCase) || !File.Exists(fullPath))

@@ -7,6 +7,7 @@ import { SellerProductsPanel } from './SellerProductsPanel';
 import { SellerOrdersPanel } from './SellerOrdersPanel';
 import { SellerFinancePanel } from './SellerFinancePanel';
 import { SellerQualityPanel } from './SellerQualityPanel';
+import { VoucherManagementPanel } from '../admin/VoucherManagementPanel';
 
 interface SellerCenterPageProps {
   currentUser: User | null;
@@ -24,7 +25,7 @@ export const SellerCenterPage: React.FC<SellerCenterPageProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusCode, setStatusCode] = useState<number | null>(null);
-  const [activeSection, setActiveSection] = useState<'overview' | 'products' | 'add-product' | 'inventory' | 'orders' | 'reviews' | 'performance' | 'earnings' | 'payouts' | 'settings'>('overview');
+  const [activeSection, setActiveSection] = useState<'overview' | 'products' | 'add-product' | 'inventory' | 'orders' | 'reviews' | 'performance' | 'earnings' | 'payouts' | 'vouchers' | 'settings'>('overview');
   const [productSummary, setProductSummary] = useState<SellerProductsListResponse['summary'] | null>(null);
   const [orderSummary, setOrderSummary] = useState<SellerOrdersListResponse['summary'] | null>(null);
   const [balances, setBalances] = useState<SellerBalances | null>(null);
@@ -213,6 +214,9 @@ export const SellerCenterPage: React.FC<SellerCenterPageProps> = ({
               <button type="button" className={`poke-btn poke-btn-sm ${activeSection === 'payouts' ? 'poke-btn-primary' : 'poke-btn-secondary'}`} onClick={() => setActiveSection('payouts')}>
                 Payouts
               </button>
+              <button type="button" className={`poke-btn poke-btn-sm ${activeSection === 'vouchers' ? 'poke-btn-primary' : 'poke-btn-secondary'}`} onClick={() => setActiveSection('vouchers')}>
+                🎟️ Vouchers
+              </button>
               <button type="button" className={`poke-btn poke-btn-sm ${activeSection === 'settings' ? 'poke-btn-primary' : 'poke-btn-secondary'}`} onClick={() => setActiveSection('settings')}>
                 Store Settings
               </button>
@@ -278,6 +282,10 @@ export const SellerCenterPage: React.FC<SellerCenterPageProps> = ({
 
           {(activeSection === 'reviews' || activeSection === 'performance') && (
             <SellerQualityPanel mode={activeSection} />
+          )}
+
+          {activeSection === 'vouchers' && (
+            <VoucherManagementPanel mode="seller" onToast={(text, ok = true) => { setToast({ text, ok }); setTimeout(() => setToast(null), 3500); }} />
           )}
 
           {activeSection === 'settings' && (

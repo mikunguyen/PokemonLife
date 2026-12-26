@@ -287,7 +287,7 @@ export const TeamBuilderPanel: React.FC<TeamBuilderPanelProps> = ({
   }, [exportOpen, teamName, generation, formatCode, members, meta]);
 
   return (
-    <div className="poke-card" style={{ padding: '1.5rem', marginTop: '1.75rem', borderRadius: 'var(--radius-lg)' }}>
+    <div className="poke-card" style={{ padding: '1.35rem', borderRadius: 'var(--radius-lg)' }}>
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
         <div>

@@ -6,7 +6,33 @@ import type { CustomCardDesignSnapshot } from './customCard';
 
 export type OrderStatus = 'Pending' | 'Confirmed' | 'Shipped' | 'Delivered' | 'Cancelled';
 export type PaymentStatus = 'Pending' | 'Paid' | 'Refunded';
-export type PaymentMethod = 'COD';
+export type PaymentMethod = 'COD' | 'VNPAY' | 'MOMO' | 'STRIPE';
+
+export interface PaymentMethodInfo {
+  code: PaymentMethod;
+  name: string;
+  description: string;
+  isOnline: boolean;
+  isSandbox: boolean;
+  badge: string;
+}
+
+export interface PaymentTransactionDto {
+  id: number;
+  transactionCode: string;
+  orderId: number;
+  orderCode?: string | null;
+  provider: 'VNPAY' | 'MOMO' | 'STRIPE' | string;
+  amount: number;
+  currency: string;
+  status: 'Pending' | 'Succeeded' | 'Failed' | 'Cancelled' | 'Refunded' | string;
+  providerReference?: string | null;
+  bankCode?: string | null;
+  cardLast4?: string | null;
+  failureReason?: string | null;
+  createdAt: string;
+  completedAt?: string | null;
+}
 
 export interface AdminUserSummary {
   id: number;
@@ -44,6 +70,8 @@ export interface SellerOrderSummary {
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
   subtotal: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
   shippingFee: number;
   totalAmount: number;
   currency: string;
@@ -76,6 +104,8 @@ export interface AdminOrderListItem {
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
   subtotal: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
   shippingFee: number;
   totalAmount: number;
   currency: string;
@@ -213,8 +243,9 @@ export interface CheckoutRequestPayload {
   phoneNumber: string;
   shippingAddress: string;
   note?: string | null;
-  paymentMethod: 'COD';
+  paymentMethod: PaymentMethod;
   idempotencyKey: string;
+  voucherCode?: string | null;
 }
 
 export interface UserOrderResponse {
@@ -229,6 +260,8 @@ export interface UserOrderResponse {
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
   subtotal: number;
+  voucherCode?: string | null;
+  discountAmount?: number;
   shippingFee: number;
   totalAmount: number;
   currency: string;
@@ -240,6 +273,7 @@ export interface UserOrderResponse {
   refundedAt: string | null;
   items: OrderItemSnapshot[];
   sellerOrders?: SellerOrderSummary[];
+  latestPaymentTransaction?: PaymentTransactionDto | null;
 }
 
 export interface MyOrdersResponse {

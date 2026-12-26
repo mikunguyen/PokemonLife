@@ -30,6 +30,9 @@ public class CheckoutRequest
     [Required(ErrorMessage = "IdempotencyKey is required.")]
     [StringLength(100, MinimumLength = 5, ErrorMessage = "IdempotencyKey must be between 5 and 100 characters.")]
     public string IdempotencyKey { get; set; } = string.Empty;
+
+    [MaxLength(40)]
+    public string? VoucherCode { get; set; }
 }
 
 public class CancelOrderRequest
@@ -90,6 +93,8 @@ public class SellerOrderResponseDto
     public string OrderStatus { get; set; } = "Pending";
     public string PaymentStatus { get; set; } = "Pending";
     public decimal Subtotal { get; set; }
+    public string? VoucherCode { get; set; }
+    public decimal DiscountAmount { get; set; }
     public decimal ShippingFee { get; set; }
     public decimal TotalAmount { get; set; }
     public string Currency { get; set; } = "USD";
@@ -120,6 +125,8 @@ public class SellerOrderResponseDto
         OrderStatus = so.OrderStatus,
         PaymentStatus = so.PaymentStatus,
         Subtotal = so.Subtotal,
+        VoucherCode = so.VoucherCode,
+        DiscountAmount = so.DiscountAmount,
         ShippingFee = so.ShippingFee,
         TotalAmount = so.TotalAmount,
         Currency = so.Currency,
@@ -153,6 +160,8 @@ public class OrderResponseDto
     public string PaymentStatus { get; set; } = "Pending";
     public string OrderStatus { get; set; } = "Pending";
     public decimal Subtotal { get; set; }
+    public string? VoucherCode { get; set; }
+    public decimal DiscountAmount { get; set; }
     public decimal ShippingFee { get; set; }
     public decimal TotalAmount { get; set; }
     public string Currency { get; set; } = "USD";
@@ -164,36 +173,48 @@ public class OrderResponseDto
     public DateTime? RefundedAt { get; set; }
     public List<OrderItemResponseDto> Items { get; set; } = new();
     public List<SellerOrderResponseDto> SellerOrders { get; set; } = new();
+    public PaymentTransactionDto? LatestPaymentTransaction { get; set; }
 
-    public static OrderResponseDto FromEntity(DbOrder order) => new()
+    public static OrderResponseDto FromEntity(DbOrder order)
     {
-        Id = order.Id,
-        OrderCode = order.OrderCode,
-        UserId = order.UserId,
-        RecipientName = order.RecipientName,
-        PhoneNumber = order.PhoneNumber,
-        ShippingAddress = order.ShippingAddress,
-        Note = order.Note,
-        PaymentMethod = order.PaymentMethod,
-        PaymentStatus = order.PaymentStatus,
-        OrderStatus = order.OrderStatus,
-        Subtotal = order.Subtotal,
-        ShippingFee = order.ShippingFee,
-        TotalAmount = order.TotalAmount,
-        Currency = order.Currency,
-        CreatedAt = order.CreatedAt,
-        UpdatedAt = order.UpdatedAt,
-        CancelledAt = order.CancelledAt,
-        CancellationReason = order.CancellationReason,
-        PaidAt = order.PaidAt,
-        RefundedAt = order.RefundedAt,
-        Items = order.Items?.Select(OrderItemResponseDto.FromEntity).ToList() ?? new(),
-        SellerOrders = order.SellerOrders?
-            .OrderBy(so => so.SellerId.HasValue ? 1 : 0)
-            .ThenBy(so => so.Id)
-            .Select(SellerOrderResponseDto.FromEntity)
-            .ToList() ?? new()
-    };
+        var latestTx = order.PaymentTransactions?
+            .OrderByDescending(tx => tx.CreatedAt)
+            .ThenByDescending(tx => tx.Id)
+            .FirstOrDefault();
+
+        return new OrderResponseDto
+        {
+            Id = order.Id,
+            OrderCode = order.OrderCode,
+            UserId = order.UserId,
+            RecipientName = order.RecipientName,
+            PhoneNumber = order.PhoneNumber,
+            ShippingAddress = order.ShippingAddress,
+            Note = order.Note,
+            PaymentMethod = order.PaymentMethod,
+            PaymentStatus = order.PaymentStatus,
+            OrderStatus = order.OrderStatus,
+            Subtotal = order.Subtotal,
+            VoucherCode = order.VoucherCode,
+            DiscountAmount = order.DiscountAmount,
+            ShippingFee = order.ShippingFee,
+            TotalAmount = order.TotalAmount,
+            Currency = order.Currency,
+            CreatedAt = order.CreatedAt,
+            UpdatedAt = order.UpdatedAt,
+            CancelledAt = order.CancelledAt,
+            CancellationReason = order.CancellationReason,
+            PaidAt = order.PaidAt,
+            RefundedAt = order.RefundedAt,
+            Items = order.Items?.Select(OrderItemResponseDto.FromEntity).ToList() ?? new(),
+            SellerOrders = order.SellerOrders?
+                .OrderBy(so => so.SellerId.HasValue ? 1 : 0)
+                .ThenBy(so => so.Id)
+                .Select(SellerOrderResponseDto.FromEntity)
+                .ToList() ?? new(),
+            LatestPaymentTransaction = latestTx != null ? PaymentTransactionDto.FromEntity(latestTx) : null
+        };
+    }
 }
 
 public class MyOrdersResponseDto
@@ -241,6 +262,8 @@ public class AdminOrderListItemDto
     public string PaymentStatus { get; set; } = "Pending";
     public string OrderStatus { get; set; } = "Pending";
     public decimal Subtotal { get; set; }
+    public string? VoucherCode { get; set; }
+    public decimal DiscountAmount { get; set; }
     public decimal ShippingFee { get; set; }
     public decimal TotalAmount { get; set; }
     public string Currency { get; set; } = "USD";
@@ -272,6 +295,8 @@ public class AdminOrderListItemDto
         PaymentStatus = order.PaymentStatus,
         OrderStatus = order.OrderStatus,
         Subtotal = order.Subtotal,
+        VoucherCode = order.VoucherCode,
+        DiscountAmount = order.DiscountAmount,
         ShippingFee = order.ShippingFee,
         TotalAmount = order.TotalAmount,
         Currency = order.Currency,
@@ -311,6 +336,8 @@ public class AdminOrderDetailDto : AdminOrderListItemDto
         PaymentStatus = order.PaymentStatus,
         OrderStatus = order.OrderStatus,
         Subtotal = order.Subtotal,
+        VoucherCode = order.VoucherCode,
+        DiscountAmount = order.DiscountAmount,
         ShippingFee = order.ShippingFee,
         TotalAmount = order.TotalAmount,
         Currency = order.Currency,

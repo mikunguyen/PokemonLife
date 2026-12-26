@@ -11,6 +11,8 @@ import { marketplaceApi } from '../../services/marketplaceApi';
 import { formatVnDateTime } from '../../services/adminOrdersApi';
 import { AdminFinancePanels } from './AdminFinancePanels';
 import { AdminQualityPanels } from './AdminQualityPanels';
+import { AdminCustomCardsPanel } from './AdminCustomCardsPanel';
+import { VoucherManagementPanel } from './VoucherManagementPanel';
 
 interface AdminMarketplacePageProps {
   currentUser: User | null;
@@ -23,7 +25,7 @@ export const AdminMarketplacePage: React.FC<AdminMarketplacePageProps> = ({
   onNavigateToStore,
   onOpenSignIn
 }) => {
-  const [subTab, setSubTab] = useState<'applications' | 'sellers' | 'products' | 'commission' | 'reconciliation' | 'payouts' | 'reports' | 'violations'>('applications');
+  const [subTab, setSubTab] = useState<'applications' | 'sellers' | 'products' | 'commission' | 'reconciliation' | 'payouts' | 'reports' | 'violations' | 'custom-cards' | 'vouchers'>('applications');
 
   // Applications state
   const [appsData, setAppsData] = useState<AdminSellerApplicationsListResponse | null>(null);
@@ -272,8 +274,22 @@ export const AdminMarketplacePage: React.FC<AdminMarketplacePageProps> = ({
           <button type="button" className={`poke-btn poke-btn-sm ${subTab === 'violations' ? 'poke-btn-primary' : 'poke-btn-secondary'}`} onClick={() => setSubTab('violations')}>
             Violations &amp; Appeals
           </button>
+          <button type="button" className={`poke-btn poke-btn-sm ${subTab === 'custom-cards' ? 'poke-btn-primary' : 'poke-btn-secondary'}`} onClick={() => setSubTab('custom-cards')}>
+            Custom Cards Moderation
+          </button>
+          <button type="button" className={`poke-btn poke-btn-sm ${subTab === 'vouchers' ? 'poke-btn-primary' : 'poke-btn-secondary'}`} onClick={() => setSubTab('vouchers')}>
+            🎟️ Vouchers
+          </button>
         </div>
       </div>
+
+      {subTab === 'custom-cards' && (
+        <AdminCustomCardsPanel onToast={showToast} />
+      )}
+
+      {subTab === 'vouchers' && (
+        <VoucherManagementPanel mode="admin" onToast={showToast} />
+      )}
 
       {(subTab === 'commission' || subTab === 'reconciliation' || subTab === 'payouts') && (
         <AdminFinancePanels tab={subTab} onToast={showToast} />

@@ -15,3 +15,6 @@
 **/*.db-*
 **/*.bak*
 **/*.csproj.user
+backups/
+work/
+AspireApp1.Server/Storage/

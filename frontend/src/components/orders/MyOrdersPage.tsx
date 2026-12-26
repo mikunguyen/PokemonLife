@@ -1,8 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import type { User } from '../../types/auth';
-import type { UserOrderResponse, SellerOrderSummary } from '../../types/order';
-import { userOrdersApi, getUserErrorMessage } from '../../services/userOrdersApi';
+import type { UserOrderResponse, SellerOrderSummary, PaymentTransactionDto } from '../../types/order';
+import { userOrdersApi, userCartApi, getUserErrorMessage } from '../../services/userOrdersApi';
+import { PaymentSandboxModal } from './PaymentSandboxModal';
 import { marketplaceApi } from '../../services/marketplaceApi';
+import { useI18n } from '../../i18n/I18nContext';
 import {
   formatMoney,
   formatVnDateTime,
@@ -14,6 +16,8 @@ interface MyOrdersPageProps {
   currentUser: User | null;
   onNavigateToStore: () => void;
   onOpenSignIn: () => void;
+  onCartUpdated?: () => Promise<void>;
+  onOpenCart?: () => void;
 }
 
 const ORDER_STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled'] as const;
@@ -21,8 +25,11 @@ const ORDER_STATUS_FILTERS = ['All', 'Pending', 'Confirmed', 'Shipped', 'Deliver
 export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
   currentUser,
   onNavigateToStore,
-  onOpenSignIn
+  onOpenSignIn,
+  onCartUpdated,
+  onOpenCart
 }) => {
+  const { t } = useI18n();
   const [orders, setOrders] = useState<UserOrderResponse[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
@@ -55,12 +62,74 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
   const [reviewComment, setReviewComment] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
 
-  // Toast message
+  // Toast, Buy Again & Online Payment Sandbox state
+  const [buyAgainBusyId, setBuyAgainBusyId] = useState<number | null>(null);
+  const [paySessionBusyId, setPaySessionBusyId] = useState<number | null>(null);
+  const [activePaymentModal, setActivePaymentModal] = useState<{
+    tx: PaymentTransactionDto;
+    orderCode: string;
+  } | null>(null);
   const [toast, setToast] = useState<{ text: string; type: 'success' | 'error' } | null>(null);
+
+  const handleOpenSandboxPay = async (order: UserOrderResponse) => {
+    setPaySessionBusyId(order.id);
+    try {
+      const tx = order.latestPaymentTransaction && order.latestPaymentTransaction.status === 'Pending'
+        ? order.latestPaymentTransaction
+        : await userOrdersApi.createOrGetOrderPaymentSession(order.id, order.paymentMethod);
+      setActivePaymentModal({ tx, orderCode: order.orderCode });
+    } catch (err) {
+      showToast(getUserErrorMessage(err, 'Không thể khởi tạo phiên thanh toán.'), 'error');
+    } finally {
+      setPaySessionBusyId(null);
+    }
+  };
 
   const showToast = (text: string, type: 'success' | 'error' = 'success') => {
     setToast({ text, type });
     setTimeout(() => setToast(null), 3200);
+  };
+
+  const handleBuyAgain = async (order: UserOrderResponse) => {
+    const validItems = (order.items || []).filter(it => it.productId !== null);
+    if (validItems.length === 0) {
+      showToast('No purchasable items remain from this order.', 'error');
+      return;
+    }
+
+    setBuyAgainBusyId(order.id);
+    let addedCount = 0;
+    let skippedCount = 0;
+    for (const it of validItems) {
+      try {
+        await userCartApi.addToCart(
+          it.productId!,
+          Math.max(1, it.quantity),
+          it.selectedSize || undefined,
+          it.customCardId
+            ? { customCardId: it.customCardId, customFinish: it.customFinish || undefined }
+            : undefined
+        );
+        addedCount += 1;
+      } catch {
+        skippedCount += 1;
+      }
+    }
+
+    if (onCartUpdated) await onCartUpdated();
+    setBuyAgainBusyId(null);
+
+    if (addedCount > 0) {
+      showToast(
+        skippedCount > 0
+          ? `Added ${addedCount} item(s) to cart (${skippedCount} unavailable skipped).`
+          : `Added ${addedCount} item(s) to cart!`,
+        'success'
+      );
+      onOpenCart?.();
+    } else {
+      showToast('All items from this order are currently out of stock or unavailable.', 'error');
+    }
   };
 
   const loadOrders = useCallback(async () => {
@@ -210,14 +279,14 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)' }}>
-            📦 Đơn hàng của tôi (My Orders)
+            {t('orders.title')}
           </h1>
           <p style={{ margin: '0.3rem 0 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            Theo dõi lịch sử đặt hàng, chi tiết sản phẩm và hủy đơn khi còn ở trạng thái Chờ xác nhận.
+            {t('orders.subtitle')}
           </p>
         </div>
         <button type="button" className="poke-btn poke-btn-secondary poke-btn-sm" onClick={onNavigateToStore}>
-          ← Tiếp tục mua sắm
+          {t('orders.continueShopping')}
         </button>
       </div>
 
@@ -234,12 +303,12 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                 setPage(1);
               }}
             >
-              {st === 'All' ? 'Tất cả' : st}
+              {st === 'All' ? t('orders.all') : st}
             </button>
           ))}
         </div>
         <span style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-          Tổng: {totalCount} đơn hàng
+          {t('orders.totalCount')}: {totalCount}
         </span>
       </div>
 
@@ -372,19 +441,45 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
                 {/* Footer */}
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', borderTop: '1px dashed var(--border-color)', paddingTop: '0.75rem' }}>
                   <div style={{ fontSize: '0.9rem' }}>
-                    <span style={{ color: 'var(--text-secondary)' }}>Tổng cộng ({order.paymentMethod}): </span>
+                    <span style={{ color: 'var(--text-secondary)' }}>{t('cart.total')} ({order.paymentMethod}): </span>
                     <strong style={{ fontSize: '1.05rem', color: 'var(--accent-primary)' }}>
                       {formatMoney(order.totalAmount, order.currency)}
                     </strong>
+                    {order.voucherCode && (order.discountAmount ?? 0) > 0 && (
+                      <span style={{ marginLeft: '8px', fontSize: '0.74rem', fontWeight: 700, color: 'var(--strength-text)' }}>
+                        (🎟️ {order.voucherCode}: -{formatMoney(order.discountAmount ?? 0, order.currency)})
+                      </span>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    className="poke-btn poke-btn-secondary poke-btn-sm"
-                    disabled={detailLoading}
-                    onClick={() => void handleOpenDetail(order.id)}
-                  >
-                    Xem chi tiết 🔍
-                  </button>
+                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                    {order.paymentMethod !== 'COD' && order.paymentStatus === 'Pending' && order.orderStatus !== 'Cancelled' && (
+                      <button
+                        type="button"
+                        className="poke-btn poke-btn-primary poke-btn-sm"
+                        style={{ backgroundColor: '#4F46E5', borderColor: '#4F46E5' }}
+                        disabled={paySessionBusyId === order.id}
+                        onClick={() => void handleOpenSandboxPay(order)}
+                      >
+                        {paySessionBusyId === order.id ? '...' : t('orders.payNow')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="poke-btn poke-btn-primary poke-btn-sm"
+                      disabled={buyAgainBusyId === order.id}
+                      onClick={() => void handleBuyAgain(order)}
+                    >
+                      {buyAgainBusyId === order.id ? '...' : t('orders.buyAgain')}
+                    </button>
+                    <button
+                      type="button"
+                      className="poke-btn poke-btn-secondary poke-btn-sm"
+                      disabled={detailLoading}
+                      onClick={() => void handleOpenDetail(order.id)}
+                    >
+                      {t('orders.viewDetails')}
+                    </button>
+                  </div>
                 </div>
               </div>
             );
@@ -683,15 +778,21 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
               {/* Financial Totals */}
               <div style={{ padding: '1rem', borderRadius: 'var(--radius-md)', backgroundColor: 'var(--well-bg)', border: '1px solid var(--border-color)', display: 'flex', flexDirection: 'column', gap: '0.35rem', fontSize: '0.9rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Tạm tính:</span>
+                  <span>{t('cart.subtotal')}:</span>
                   <span>{formatMoney(selectedOrder.subtotal, selectedOrder.currency)}</span>
                 </div>
+                {selectedOrder.voucherCode && (selectedOrder.discountAmount ?? 0) > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--strength-text)', fontWeight: 700 }}>
+                    <span>{t('checkout.discount')} ({selectedOrder.voucherCode}):</span>
+                    <span>-{formatMoney(selectedOrder.discountAmount ?? 0, selectedOrder.currency)}</span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                  <span>Phí vận chuyển:</span>
+                  <span>{t('cart.shippingFee')}:</span>
                   <span>{formatMoney(selectedOrder.shippingFee, selectedOrder.currency)}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid var(--border-color)', paddingTop: '0.5rem', marginTop: '0.25rem', fontWeight: 800, fontSize: '1.15rem' }}>
-                  <span>Tổng thanh toán:</span>
+                  <span>{t('cart.total')}:</span>
                   <span style={{ color: 'var(--accent-primary)' }}>{formatMoney(selectedOrder.totalAmount, selectedOrder.currency)}</span>
                 </div>
               </div>
@@ -827,6 +928,27 @@ export const MyOrdersPage: React.FC<MyOrdersPageProps> = ({
             </div>
           </form>
         </div>
+      )}
+
+      {activePaymentModal && (
+        <PaymentSandboxModal
+          transaction={activePaymentModal.tx}
+          orderCode={activePaymentModal.orderCode}
+          onClose={() => setActivePaymentModal(null)}
+          onCompleted={async status => {
+            showToast(
+              status === 'Paid'
+                ? `Thanh toán đơn #${activePaymentModal.orderCode} thành công!`
+                : `Giao dịch #${activePaymentModal.orderCode} chưa hoàn tất.`,
+              status === 'Paid' ? 'success' : 'error'
+            );
+            await loadOrders();
+            if (selectedOrder && selectedOrder.orderCode === activePaymentModal.orderCode) {
+              const refreshed = await userOrdersApi.getOrderDetail(selectedOrder.id);
+              setSelectedOrder(refreshed);
+            }
+          }}
+        />
       )}
     </div>
   );

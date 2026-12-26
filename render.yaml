@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: pokemonlife-web
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: pokemonlife-data
+      mountPath: /data
+      sizeGB: 2
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: PORT
+        value: "8080"
+      - key: DATA_DIR
+        value: /data
+      - key: ConnectionStrings__DefaultConnection
+        value: "Data Source=/data/pokemonlife.db;Foreign Keys=True;"
+      - key: Storage__RootPath
+        value: /data/Storage
+      - key: Payments__SandboxWebhookSecret
+        generateValue: true
+      - key: AdminAccount__InitialPassword
+        sync: false

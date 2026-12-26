@@ -36,6 +36,7 @@ public static class ProductsEndpoints
             var query = db.Products
                 .AsNoTracking()
                 .Include(p => p.Seller)
+                .Include(p => p.Images)
                 .Where(p => p.ApprovalStatus == "Approved" &&
                             (p.SellerId == null || (p.Seller != null && p.Seller.Status == "Approved")))
                 .AsQueryable();
@@ -145,6 +146,7 @@ public static class ProductsEndpoints
             var product = await db.Products
                 .AsNoTracking()
                 .Include(p => p.Seller)
+                .Include(p => p.Images)
                 .FirstOrDefaultAsync(p =>
                     p.Id == id &&
                     p.ApprovalStatus == "Approved" &&

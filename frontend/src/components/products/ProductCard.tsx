@@ -1,17 +1,31 @@
 import React from 'react';
 import type { Product } from '../../types/product';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface ProductCardProps {
   product: Product;
   onSelect: (product: Product) => void;
   onAddToCart: (product: Product, e: React.MouseEvent) => void;
   onOpenSeller?: (slug: string) => void;
+  isWishlisted?: boolean;
+  onToggleWishlist?: (productId: number, e: React.MouseEvent) => void;
 }
 
-export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect, onAddToCart, onOpenSeller }) => {
+export const ProductCard: React.FC<ProductCardProps> = ({
+  product,
+  onSelect,
+  onAddToCart,
+  onOpenSeller,
+  isWishlisted = false,
+  onToggleWishlist
+}) => {
+  const { t } = useI18n();
   const discountPercent = product.originalPrice 
     ? Math.round(((product.originalPrice - product.price) / product.originalPrice) * 100)
     : null;
+  const stockQty = product.stockCount ?? product.stockQuantity ?? (product.inStock ? 99 : 0);
+  const isLowStock = product.inStock && stockQty > 0 && stockQty <= 10;
+  const hasMultipleSizes = Boolean(product.specs?.sizes && product.specs.sizes.length > 1);
 
   return (
     <div 
@@ -81,6 +95,36 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect, onA
           }}>
             {product.featuredPokemon}
           </div>
+        )}
+
+        {/* Wishlist Heart Toggle */}
+        {onToggleWishlist && (
+          <button
+            type="button"
+            onClick={e => onToggleWishlist(product.id, e)}
+            aria-label={isWishlisted ? 'Remove from wishlist' : 'Save to wishlist'}
+            title={isWishlisted ? 'Remove from Saved' : 'Save to Wishlist'}
+            style={{
+              position: 'absolute',
+              top: '10px',
+              right: '10px',
+              width: '32px',
+              height: '32px',
+              borderRadius: '50%',
+              border: '1px solid rgba(255,255,255,0.65)',
+              backgroundColor: isWishlisted ? 'rgba(239, 83, 80, 0.95)' : 'rgba(15, 23, 42, 0.45)',
+              color: '#FFFFFF',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              cursor: 'pointer',
+              zIndex: 3,
+              fontSize: '0.95rem',
+              transition: 'transform 0.12s ease'
+            }}
+          >
+            {isWishlisted ? '♥' : '♡'}
+          </button>
         )}
       </div>
 
@@ -183,25 +227,34 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product, onSelect, onA
                 </span>
               )}
             </div>
-            <div style={{ fontSize: '0.7rem', color: product.inStock ? '#10B981' : 'var(--weakness-text)', fontWeight: 600 }}>
-              {product.inStock ? 'In Stock • Ready to ship' : 'Out of Stock'}
+            <div style={{ fontSize: '0.7rem', color: !product.inStock ? 'var(--weakness-text)' : (isLowStock ? '#D97706' : '#10B981'), fontWeight: 700 }}>
+              {!product.inStock ? t('store.outOfStock') : (isLowStock ? `🔥 ${stockQty} ${t('store.onlyLeft')}` : t('store.inStockReady'))}
             </div>
           </div>
 
           <button 
             type="button"
             className="poke-btn poke-btn-primary poke-btn-sm"
-            onClick={e => onAddToCart(product, e)}
+            onClick={e => {
+              if (hasMultipleSizes && !product.isCustom) {
+                e.stopPropagation();
+                onSelect(product);
+                return;
+              }
+              onAddToCart(product, e);
+            }}
             disabled={!product.inStock}
-            title={product.isCustom ? 'Design & Order Custom Card' : 'Add to shopping cart'}
+            title={product.isCustom ? 'Design & Order Custom Card' : (hasMultipleSizes ? 'Choose size / variant' : 'Add to shopping cart')}
             style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}
           >
             {product.isCustom ? (
-              <>✨ Customize</>
+              <>{t('store.customize')}</>
+            ) : hasMultipleSizes ? (
+              <>{t('store.options')}</>
             ) : (
               <>
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                Add
+                {t('store.add')}
               </>
             )}
           </button>

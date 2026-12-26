@@ -6,6 +6,7 @@ var server = builder.AddProject<Projects.AspireApp1_Server>("server")
 
 var webfrontend = builder.AddViteApp("webfrontend", "../frontend")
     .WithReference(server)
+    .WithEndpoint("http", endpoint => endpoint.Port = 5173)
     .WaitFor(server);
 
 server.PublishWithContainerFiles(webfrontend, "wwwroot");

@@ -3,9 +3,12 @@ import type { Product } from '../../types/product';
 import type { SellerReview } from '../../types/marketplace';
 import { marketplaceApi } from '../../services/marketplaceApi';
 import { formatVnDateTime } from '../../services/adminOrdersApi';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface ProductDetailModalProps {
   product: Product | null;
+  allProducts?: Product[];
+  onSelectRelated?: (product: Product) => void;
   onClose: () => void;
   onAddToCart: (product: Product, qty: number, selectedSize?: string) => Promise<boolean> | boolean | void;
   onOpenSeller?: (slug: string) => void;
@@ -14,16 +17,21 @@ interface ProductDetailModalProps {
 
 export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   product,
+  allProducts = [],
+  onSelectRelated,
   onClose,
   onAddToCart,
   onOpenSeller,
   onOpenCustomCardCreator
 }) => {
+  const { t } = useI18n();
   const [qty, setQty] = useState(1);
   const [selectedSize, setSelectedSize] = useState<string | undefined>(() => {
     return product?.specs?.sizes && product.specs.sizes.length > 0 ? product.specs.sizes[0] : undefined;
   });
   const [addedNotice, setAddedNotice] = useState(false);
+  const [activeImage, setActiveImage] = useState<string>('');
+  const [zoomed, setZoomed] = useState(false);
 
   // Phase 5: Product reviews & report modal state
   const [reviews, setReviews] = useState<SellerReview[]>([]);
@@ -38,6 +46,12 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   useEffect(() => {
     if (!product) return;
     let cancelled = false;
+    // Reset quantity & variant selection when switching between products
+    setQty(1);
+    setSelectedSize(product.specs?.sizes && product.specs.sizes.length > 0 ? product.specs.sizes[0] : undefined);
+    setAddedNotice(false);
+    setActiveImage(product.gallery && product.gallery.length > 0 ? product.gallery[0] : product.image);
+    setZoomed(false);
     setReportOpen(false);
     setReportMsg(null);
     marketplaceApi.getProductReviews(product.id)
@@ -102,42 +116,102 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
         <button className="poke-modal-close" onClick={onClose} aria-label="Close modal">&times;</button>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '2rem', alignItems: 'start' }}>
-          {/* Left: Product Image */}
+          {/* Left: Product Image Gallery + Click-to-Zoom */}
           <div>
-            <div style={{
-              position: 'relative',
-              borderRadius: 'var(--radius-md)',
-              overflow: 'hidden',
-              backgroundColor: 'var(--well-bg)',
-              border: '1px solid var(--border-color)',
-              aspectRatio: '1 / 1',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center'
-            }}>
-              <img 
-                src={product.image} 
-                alt={product.title} 
-                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-              />
+            {(() => {
+              const gallery = product.gallery && product.gallery.length > 0 ? product.gallery : [product.image];
+              const displayImg = activeImage || gallery[0] || product.image;
+              return (
+                <>
+                  <div
+                    onClick={() => setZoomed(z => !z)}
+                    title={zoomed ? 'Click to reset zoom' : 'Click to zoom product image'}
+                    style={{
+                      position: 'relative',
+                      borderRadius: 'var(--radius-md)',
+                      overflow: 'hidden',
+                      backgroundColor: 'var(--well-bg)',
+                      border: '1px solid var(--border-color)',
+                      aspectRatio: '1 / 1',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      cursor: zoomed ? 'zoom-out' : 'zoom-in'
+                    }}
+                  >
+                    <img
+                      src={displayImg}
+                      alt={product.title}
+                      style={{
+                        width: '100%',
+                        height: '100%',
+                        objectFit: 'cover',
+                        transform: zoomed ? 'scale(1.65)' : 'scale(1)',
+                        transition: 'transform 0.25s ease'
+                      }}
+                    />
 
-              {product.badge && (
-                <span style={{
-                  position: 'absolute',
-                  top: '12px',
-                  left: '12px',
-                  fontSize: '0.75rem',
-                  fontWeight: 800,
-                  textTransform: 'uppercase',
-                  padding: '4px 10px',
-                  borderRadius: '6px',
-                  backgroundColor: 'var(--accent-primary)',
-                  color: '#FFFFFF'
-                }}>
-                  {product.badge}
-                </span>
-              )}
-            </div>
+                    <span style={{
+                      position: 'absolute',
+                      bottom: '10px',
+                      right: '10px',
+                      fontSize: '0.7rem',
+                      fontWeight: 700,
+                      padding: '3px 8px',
+                      borderRadius: '999px',
+                      backgroundColor: 'rgba(15, 23, 42, 0.7)',
+                      color: '#FFFFFF'
+                    }}>
+                      {zoomed ? '🔍 Zoomed (Click to exit)' : '🔍 Click to Zoom'}
+                    </span>
+
+                    {product.badge && (
+                      <span style={{
+                        position: 'absolute',
+                        top: '12px',
+                        left: '12px',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        padding: '4px 10px',
+                        borderRadius: '6px',
+                        backgroundColor: 'var(--accent-primary)',
+                        color: '#FFFFFF'
+                      }}>
+                        {product.badge}
+                      </span>
+                    )}
+                  </div>
+
+                  {gallery.length > 1 && (
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.65rem', flexWrap: 'wrap' }}>
+                      {gallery.map((gUrl, gIdx) => {
+                        const isSelected = displayImg === gUrl;
+                        return (
+                          <button
+                            key={`${gUrl}-${gIdx}`}
+                            type="button"
+                            onClick={() => { setActiveImage(gUrl); setZoomed(false); }}
+                            style={{
+                              width: '56px',
+                              height: '56px',
+                              padding: 0,
+                              borderRadius: '8px',
+                              overflow: 'hidden',
+                              border: isSelected ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                              cursor: 'pointer',
+                              backgroundColor: 'var(--well-bg)'
+                            }}
+                          >
+                            <img src={gUrl} alt={`${product.title} view ${gIdx + 1}`} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {/* Quick badges under image */}
             <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.75rem', flexWrap: 'wrap' }}>
@@ -316,27 +390,47 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                       -
                     </button>
                     <span style={{ minWidth: '32px', textAlign: 'center', fontWeight: 700, fontSize: '0.9rem' }}>{qty}</span>
-                    <button
-                      type="button"
-                      className="poke-btn poke-btn-secondary"
-                      onClick={() => setQty(qty + 1)}
-                      style={{ border: 'none', background: 'none', padding: '0.5rem 0.75rem' }}
-                    >
-                      +
-                    </button>
-                  </div>
+                <button
+                  type="button"
+                  className="poke-btn poke-btn-secondary"
+                  onClick={() => setQty(Math.min(product.stockCount ?? product.stockQuantity ?? 99, qty + 1))}
+                  disabled={qty >= (product.stockCount ?? product.stockQuantity ?? 99)}
+                  style={{ border: 'none', background: 'none', padding: '0.5rem 0.75rem' }}
+                >
+                  +
+                </button>
+              </div>
 
-                  <button
-                    type="button"
-                    className="poke-btn poke-btn-primary"
-                    onClick={handleAdd}
-                    disabled={!product.inStock}
-                    style={{ flex: 1, padding: '0.75rem 1.25rem', fontSize: '0.95rem' }}
-                  >
-                    {addedNotice ? '✓ Added to Cart!' : `Add to Cart • $${(product.price * qty).toFixed(2)}`}
-                  </button>
-                </div>
+              <button
+                type="button"
+                className="poke-btn poke-btn-primary"
+                onClick={handleAdd}
+                disabled={!product.inStock}
+                style={{ flex: 1, padding: '0.75rem 1.25rem', fontSize: '0.95rem' }}
+              >
+                {addedNotice ? t('store.added') : `${t('store.addToCart')} • $${(product.price * qty).toFixed(2)}`}
+              </button>
+            </div>
               )}
+
+            {/* Buyer Assurance Strip (Amazon / Shopee style) */}
+            <div style={{
+              marginTop: '0.85rem',
+              display: 'grid',
+              gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+              gap: '0.45rem',
+              fontSize: '0.71rem',
+              color: 'var(--text-secondary)',
+              backgroundColor: 'var(--well-bg)',
+              border: '1px solid var(--border-color)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '0.55rem 0.65rem',
+              textAlign: 'center'
+            }}>
+              <div>🚚 Free ship ≥ $50</div>
+              <div>🛡️ Buyer Protection</div>
+              <div>💵 COD Supported</div>
+            </div>
 
             <div style={{ marginTop: '0.75rem', display: 'flex', justifyContent: 'flex-end' }}>
               <button
@@ -417,6 +511,65 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
             </div>
           )}
         </div>
+
+        {/* Cross-sell / Related Products (TCGplayer / Amazon style) */}
+        {(() => {
+          const protectCrossSell = product.isTradingCard
+            ? ['Card Sleeves', 'Top Loaders', 'Magnetic Card Holders', 'Deck Boxes']
+            : [];
+          const related = allProducts
+            .filter(p => p.id !== product.id && p.inStock)
+            .sort((a, b) => {
+              const score = (x: Product) =>
+                (x.category === product.category ? 3 : 0) +
+                (protectCrossSell.includes(x.category) ? 2 : 0) +
+                (x.brand && x.brand === product.brand ? 1 : 0);
+              return score(b) - score(a);
+            })
+            .slice(0, 4);
+
+          if (related.length === 0 || !onSelectRelated) return null;
+          return (
+            <div style={{ marginTop: '1.35rem', borderTop: '1px solid var(--border-color)', paddingTop: '1rem' }}>
+              <h3 style={{ margin: '0 0 0.65rem', fontSize: '0.96rem', fontWeight: 800, color: 'var(--text-main)' }}>
+                {product.isTradingCard ? '🛡️ Complete Your Collection / Protection Pairings' : '✨ You Might Also Like'}
+              </h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.6rem' }}>
+                {related.map(rp => (
+                  <button
+                    key={rp.id}
+                    type="button"
+                    onClick={() => onSelectRelated(rp)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '0.55rem',
+                      borderRadius: '8px',
+                      border: '1px solid var(--border-color)',
+                      backgroundColor: 'var(--well-bg)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '0.35rem',
+                      color: 'inherit'
+                    }}
+                  >
+                    <img
+                      src={rp.image}
+                      alt={rp.title}
+                      style={{ width: '100%', height: '84px', objectFit: 'cover', borderRadius: '6px' }}
+                    />
+                    <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--text-main)', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+                      {rp.title}
+                    </div>
+                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: 'var(--accent-primary)' }}>
+                      ${rp.price.toFixed(2)}
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     </div>
   );

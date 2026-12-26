@@ -63,6 +63,7 @@ public class ProductResponseDto
     public string ApprovalStatus { get; set; } = "Approved";
     public DateTime? ApprovedAt { get; set; }
     public string? RejectionReason { get; set; }
+    public List<string>? Gallery { get; set; }
     public ProductSellerSummaryDto? Seller { get; set; }
 
     public static ProductResponseDto FromEntity(DbProduct entity)
@@ -75,6 +76,23 @@ public class ProductResponseDto
         if (!string.IsNullOrWhiteSpace(rawSizes))
         {
             sizesList = rawSizes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        }
+
+        var galleryUrls = new List<string>();
+        if (!string.IsNullOrWhiteSpace(entity.ImageUrl))
+        {
+            galleryUrls.Add(entity.ImageUrl);
+        }
+        if (entity.Images != null && entity.Images.Count > 0)
+        {
+            foreach (var img in entity.Images.OrderBy(i => i.SortOrder).ThenBy(i => i.Id))
+            {
+                if (!string.IsNullOrWhiteSpace(img.ImageUrl) &&
+                    !galleryUrls.Contains(img.ImageUrl, StringComparer.OrdinalIgnoreCase))
+                {
+                    galleryUrls.Add(img.ImageUrl);
+                }
+            }
         }
 
         return new ProductResponseDto
@@ -96,6 +114,7 @@ public class ProductResponseDto
             Badge = entity.Badge,
             Image = entity.ImageUrl,
             ImageUrl = entity.ImageUrl,
+            Gallery = galleryUrls.Count > 0 ? galleryUrls : null,
             Description = entity.Description,
             Material = entity.Material,
             Dimensions = entity.Dimensions,

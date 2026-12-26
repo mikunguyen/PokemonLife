@@ -2,7 +2,9 @@ import type {
   CartResponse,
   CheckoutRequestPayload,
   UserOrderResponse,
-  MyOrdersResponse
+  MyOrdersResponse,
+  PaymentMethodInfo,
+  PaymentTransactionDto
 } from '../types/order';
 
 export class UserApiError extends Error {
@@ -170,6 +172,41 @@ export const userOrdersApi = {
     }>(`/api/orders/${orderId}/seller-orders/${sellerOrderId}/cancel`, {
       method: 'POST',
       body: JSON.stringify({ reason: reason?.trim() || null })
+    });
+    return data;
+  },
+
+  async getPaymentMethods(): Promise<PaymentMethodInfo[]> {
+    const { data } = await apiRequest<PaymentMethodInfo[]>('/api/payments/methods', { method: 'GET' });
+    return data;
+  },
+
+  async createOrGetOrderPaymentSession(orderId: number, provider?: string): Promise<PaymentTransactionDto> {
+    const { data } = await apiRequest<PaymentTransactionDto>(`/api/payments/orders/${orderId}/session`, {
+      method: 'POST',
+      body: JSON.stringify({ provider: provider || null })
+    });
+    return data;
+  },
+
+  async completeSandboxPayment(payload: {
+    transactionCode: string;
+    outcome: 'Succeeded' | 'Failed' | 'Cancelled';
+    bankCode?: string;
+    cardLast4?: string;
+    failureReason?: string;
+  }): Promise<{
+    message: string;
+    transaction: PaymentTransactionDto;
+    orderPaymentStatus: string;
+  }> {
+    const { data } = await apiRequest<{
+      message: string;
+      transaction: PaymentTransactionDto;
+      orderPaymentStatus: string;
+    }>('/api/payments/sandbox/complete', {
+      method: 'POST',
+      body: JSON.stringify(payload)
     });
     return data;
   }

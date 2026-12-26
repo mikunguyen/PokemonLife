@@ -1,0 +1,16 @@
+# Ignore build artifacts, dependencies, backups, and temporary scratch data
+**/node_modules
+**/bin
+**/obj
+**/dist
+AspireApp1.Server/wwwroot/assets/*
+AspireApp1.Server/Storage
+AspireApp1.Server/*.db-shm
+AspireApp1.Server/*.db-wal
+AspireApp1.Server/*.bak*
+AspireApp1.Server/pokemonlife_test.db*
+backups
+work
+.git
+.vs
+.vscode

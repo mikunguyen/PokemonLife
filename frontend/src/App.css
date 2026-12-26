@@ -828,3 +828,412 @@ a { color: var(--accent-primary); text-decoration: none; }
     --badge-refunded-text: #FB923C;
   }
 }
+
+/* =========================================================================
+   POKÉMON BUILD STUDIO (Smogon Strategy Dex + PokémonDB + Showdown UX)
+   ========================================================================= */
+.pb-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pb-top-bar {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 0.9rem 1.15rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  box-shadow: var(--shadow-card);
+}
+
+.pb-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.pb-mech-chips {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.pb-mech-chip {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: var(--well-bg);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+}
+
+.pb-mech-chip.on {
+  background-color: var(--strength-bg);
+  border-color: var(--strength-border);
+  color: var(--strength-text);
+}
+
+.pb-mech-chip.off {
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+/* Compact 6-slot Team Dock (Showdown-inspired) */
+.pb-team-dock {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px dashed var(--border-color);
+}
+
+@media (max-width: 900px) {
+  .pb-team-dock {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.pb-dock-slot {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px dashed var(--border-color);
+  background-color: var(--well-bg);
+  min-height: 46px;
+  text-align: left;
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 0.74rem;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.pb-dock-slot.filled {
+  border-style: solid;
+  border-color: var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-main);
+}
+
+.pb-dock-slot.filled:hover,
+.pb-dock-slot.active {
+  border-color: var(--accent-primary);
+  background-color: var(--accent-light);
+}
+
+.pb-dock-slot img {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* Main 2-column Workspace */
+.pb-workspace {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+@media (max-width: 980px) {
+  .pb-workspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+.pb-sidebar {
+  position: sticky;
+  top: 76px;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 0.95rem;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+@media (max-width: 980px) {
+  .pb-sidebar {
+    position: static;
+  }
+}
+
+.pb-dex-list {
+  max-height: calc(100vh - 280px);
+  min-height: 320px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-right: 4px;
+}
+
+.pb-dex-row {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--well-bg);
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+  transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.12s ease;
+}
+
+.pb-dex-row:hover {
+  border-color: var(--accent-primary);
+  background-color: var(--card-bg);
+}
+
+.pb-dex-row.selected {
+  border: 2px solid var(--accent-primary);
+  background-color: var(--accent-light);
+}
+
+.pb-dex-row img {
+  width: 36px;
+  height: 36px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+/* Tier badges (Smogon-style) */
+.pb-tier-pill {
+  font-size: 0.64rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+
+.pb-tier-ubers { background: rgba(168, 85, 247, 0.18); color: #9333EA; border: 1px solid rgba(168, 85, 247, 0.4); }
+.pb-tier-ou { background: rgba(239, 83, 80, 0.15); color: #DC2626; border: 1px solid rgba(239, 83, 80, 0.4); }
+.pb-tier-uu { background: rgba(59, 130, 246, 0.15); color: #2563EB; border: 1px solid rgba(59, 130, 246, 0.4); }
+.pb-tier-ru { background: rgba(16, 185, 129, 0.15); color: #059669; border: 1px solid rgba(16, 185, 129, 0.4); }
+.pb-tier-nu { background: rgba(245, 158, 11, 0.16); color: #B45309; border: 1px solid rgba(245, 158, 11, 0.4); }
+.pb-tier-pu { background: rgba(100, 116, 139, 0.16); color: var(--text-secondary); border: 1px solid var(--border-color); }
+.pb-tier-default { background: var(--card-bg); color: var(--text-secondary); border: 1px solid var(--border-color); }
+
+/* Right-hand Pokémon Hero Card (PokémonDB-style) */
+.pb-hero {
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 1.25rem;
+  box-shadow: var(--shadow-card);
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.pb-hero-grid {
+  display: grid;
+  grid-template-columns: auto minmax(200px, 1fr) minmax(240px, 1.15fr);
+  gap: 1.15rem;
+  align-items: center;
+}
+
+@media (max-width: 1120px) {
+  .pb-hero-grid {
+    grid-template-columns: auto 1fr;
+  }
+  .pb-hero-stats {
+    grid-column: 1 / -1;
+  }
+}
+
+.pb-artwork-box {
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius-md);
+  background-color: var(--well-bg);
+  border: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.4rem;
+}
+
+.pb-artwork-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* Base Stat Horizontal Bars (PokémonDB style) */
+.pb-stat-bar-row {
+  display: grid;
+  grid-template-columns: 54px 36px 1fr;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.78rem;
+}
+
+.pb-stat-track {
+  height: 9px;
+  border-radius: 999px;
+  background-color: var(--well-bg);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+}
+
+.pb-stat-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+/* View Tabs (Sets & Analysis / Custom Builder / Team Builder) */
+.pb-view-tabs {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border-color);
+  padding-top: 0.85rem;
+}
+
+.pb-view-tab {
+  padding: 0.48rem 0.95rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--well-bg);
+  color: var(--text-secondary);
+  font-size: 0.84rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pb-view-tab:hover {
+  border-color: var(--accent-primary);
+  color: var(--text-main);
+}
+
+.pb-view-tab.active {
+  background-color: var(--accent-primary);
+  border-color: var(--accent-primary);
+  color: #FFFFFF;
+}
+
+/* Smogon Set Cards */
+.pb-set-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background-color: var(--well-bg);
+  padding: 0.95rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pb-set-spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.6rem;
+  background-color: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 0.65rem 0.8rem;
+  font-size: 0.79rem;
+}
+
+.pb-move-chip-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.pb-move-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 3px 7px;
+  border-radius: 5px;
+  background-color: var(--well-bg);
+  border: 1px solid var(--border-color);
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+/* Move Category Pills */
+.pb-cat-pill {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+}
+.pb-cat-physical { background: rgba(239, 68, 68, 0.14); color: #DC2626; border: 1px solid rgba(239, 68, 68, 0.35); }
+.pb-cat-special { background: rgba(59, 130, 246, 0.14); color: #2563EB; border: 1px solid rgba(59, 130, 246, 0.35); }
+.pb-cat-status { background: rgba(100, 116, 139, 0.14); color: var(--text-secondary); border: 1px solid var(--border-color); }
+
+.pb-stab-badge {
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 1px 4px;
+  border-radius: 3px;
+  background-color: var(--accent-light);
+  color: var(--accent-primary);
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+/* Quick EV/DV Control Buttons */
+.pb-mini-btn {
+  padding: 2px 6px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  border-radius: 4px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.pb-mini-btn:hover {
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
+}
+
+.pb-stat-slider {
+  width: 100%;
+  accent-color: var(--accent-primary);
+  cursor: pointer;
+}
+
+.pb-ev-bar {
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--well-bg);
+  border: 1px solid var(--border-color);
+  overflow: hidden;
+  width: 140px;
+}
+
+.pb-ev-bar-fill {
+  height: 100%;
+  transition: width 0.15s ease;
+}
+
+.pb-sticky-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background-color: var(--well-bg);
+}

@@ -40,10 +40,11 @@ public static class OrderEndpoints
             var userId = GetCurrentUserId(httpContext);
             if (userId == null) return Results.Unauthorized();
 
-            // 1.1 Kiểm tra phương thức thanh toán (chỉ hỗ trợ COD)
-            if (!string.Equals(req.PaymentMethod?.Trim(), "COD", StringComparison.OrdinalIgnoreCase))
+            // 1.1 Kiểm tra phương thức thanh toán (COD hoặc Sandbox: VNPAY, MOMO, STRIPE)
+            var normalizedPaymentMethod = PaymentEndpoints.NormalizePaymentMethod(req.PaymentMethod);
+            if (normalizedPaymentMethod == null)
             {
-                return Results.BadRequest(new { message = "Only 'COD' (Cash on Delivery) payment method is currently supported." });
+                return Results.BadRequest(new { message = "Unsupported PaymentMethod. Choose COD, VNPAY, MOMO, or STRIPE." });
             }
 
             // 1.2 Validate thông tin người nhận
@@ -52,6 +53,8 @@ public static class OrderEndpoints
             var cleanAddress = req.ShippingAddress?.Trim();
             var cleanNote = string.IsNullOrWhiteSpace(req.Note) ? null : req.Note.Trim();
             var cleanKey = req.IdempotencyKey?.Trim();
+            var cleanVoucherCode = string.IsNullOrWhiteSpace(req.VoucherCode) ? null : req.VoucherCode.Trim().ToUpperInvariant();
+            var voucherSuffix = cleanVoucherCode != null ? $"|V:{cleanVoucherCode.ToLowerInvariant()}" : string.Empty;
 
             if (string.IsNullOrWhiteSpace(cleanName) || cleanName.Length < 2)
             {
@@ -95,6 +98,7 @@ public static class OrderEndpoints
                 var existingOrder = await checkDb.Orders
                     .AsNoTracking()
                     .Include(o => o.Items)
+                    .Include(o => o.PaymentTransactions)
                     .Include(o => o.SellerOrders)
                         .ThenInclude(so => so.Items)
                     .FirstOrDefaultAsync(o => o.UserId == userId.Value && o.IdempotencyKey == cleanKey);
@@ -116,7 +120,7 @@ public static class OrderEndpoints
                             return $"{i.ProductId}:{i.Quantity}:{key}";
                         }));
 
-                    var replayPayload = $"{cleanName.ToLowerInvariant()}|{cleanPhone.ToLowerInvariant()}|{cleanAddress.ToLowerInvariant()}|{(cleanNote ?? "").ToLowerInvariant()}|COD|{savedItemsCanonical}";
+                    var replayPayload = $"{cleanName.ToLowerInvariant()}|{cleanPhone.ToLowerInvariant()}|{cleanAddress.ToLowerInvariant()}|{(cleanNote ?? "").ToLowerInvariant()}|{normalizedPaymentMethod}{voucherSuffix}|{savedItemsCanonical}";
                     var replayHash = ComputeSha256(replayPayload);
 
                     if (string.Equals(replayHash, existingOrder.RequestHash, StringComparison.OrdinalIgnoreCase))
@@ -205,7 +209,6 @@ public static class OrderEndpoints
 
             decimal subtotal = sellerGroups.Sum(g => g.Subtotal);
             decimal shippingFee = sellerGroups.Sum(g => g.ShippingFee);
-            decimal totalAmount = subtotal + shippingFee;
 
             // Tính RequestHash ban đầu cho đơn mới
             var currentItemsCanonical = string.Join(";", cartItems
@@ -213,7 +216,7 @@ public static class OrderEndpoints
                 .ThenBy(i => i.SizeKey)
                 .Select(i => $"{i.ProductId}:{i.Quantity}:{i.SizeKey}"));
 
-            var initialPayload = $"{cleanName.ToLowerInvariant()}|{cleanPhone.ToLowerInvariant()}|{cleanAddress.ToLowerInvariant()}|{(cleanNote ?? "").ToLowerInvariant()}|COD|{currentItemsCanonical}";
+            var initialPayload = $"{cleanName.ToLowerInvariant()}|{cleanPhone.ToLowerInvariant()}|{cleanAddress.ToLowerInvariant()}|{(cleanNote ?? "").ToLowerInvariant()}|{normalizedPaymentMethod}{voucherSuffix}|{currentItemsCanonical}";
             var requestHash = ComputeSha256(initialPayload);
 
             // 1.7 Thực thi Transaction với cơ chế Retry SQLite BUSY / LOCKED (Scope mới cho mỗi lần retry)
@@ -232,6 +235,7 @@ public static class OrderEndpoints
                     var concurrentOrder = await txDb.Orders
                         .AsNoTracking()
                         .Include(o => o.Items)
+                        .Include(o => o.PaymentTransactions)
                         .Include(o => o.SellerOrders)
                             .ThenInclude(so => so.Items)
                         .FirstOrDefaultAsync(o => o.UserId == userId.Value && o.IdempotencyKey == cleanKey);
@@ -262,6 +266,33 @@ public static class OrderEndpoints
                         }
                     }
 
+                    // A2. Kiểm tra & áp dụng Voucher (nếu có) nguyên tử bên trong Transaction
+                    VoucherEvaluationResult? voucherEval = null;
+                    if (!string.IsNullOrWhiteSpace(cleanVoucherCode))
+                    {
+                        voucherEval = await VoucherService.EvaluateForCartGroupsAsync(txDb, userId.Value, cleanVoucherCode, sellerGroups, now);
+                        if (!voucherEval.IsValid || voucherEval.Voucher == null)
+                        {
+                            await tx.RollbackAsync();
+                            return Results.BadRequest(new { message = voucherEval.ErrorMessage ?? "Invalid voucher code." });
+                        }
+
+                        var vAffected = await txDb.Database.ExecuteSqlRawAsync(
+                            @"UPDATE Vouchers
+                              SET UsedCount = UsedCount + 1, UpdatedAt = {1}
+                              WHERE Id = {0} AND IsActive = 1 AND (UsageLimit IS NULL OR UsedCount < UsageLimit);",
+                            voucherEval.Voucher.Id, now
+                        );
+                        if (vAffected != 1)
+                        {
+                            await tx.RollbackAsync();
+                            return Results.BadRequest(new { message = $"Voucher '{cleanVoucherCode}' has reached its usage limit or became inactive." });
+                        }
+                    }
+
+                    decimal totalDiscount = voucherEval?.TotalDiscount ?? 0m;
+                    decimal totalAmount = Math.Max(0m, subtotal - totalDiscount) + shippingFee;
+
                     // B. Tạo Parent Order mới
                     var orderCode = $"PKL-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
                     var newOrder = new DbOrder
@@ -272,10 +303,12 @@ public static class OrderEndpoints
                         PhoneNumber = cleanPhone,
                         ShippingAddress = cleanAddress,
                         Note = cleanNote,
-                        PaymentMethod = "COD",
+                        PaymentMethod = normalizedPaymentMethod,
                         PaymentStatus = "Pending",
                         OrderStatus = "Pending",
                         Subtotal = subtotal,
+                        VoucherCode = voucherEval?.Voucher?.Code,
+                        DiscountAmount = totalDiscount,
                         ShippingFee = shippingFee,
                         TotalAmount = totalAmount,
                         Currency = currency,
@@ -359,8 +392,17 @@ public static class OrderEndpoints
                             };
                         }).ToList();
 
+                        var grpKey = VoucherEvaluationResult.GetGroupKey(grp.SellerId);
+                        var grpDiscount = voucherEval != null && voucherEval.GroupDiscountByKey.TryGetValue(grpKey, out var dAmt)
+                            ? dAmt
+                            : 0m;
+                        var isSellerFundedDiscount = isMarketplace && voucherEval?.Voucher?.SellerId == grp.SellerId;
+                        var sellerFundedDiscount = isSellerFundedDiscount ? grpDiscount : 0m;
+
                         var totalCommission = grpItems.Sum(i => i.CommissionAmount);
-                        var netSellerAmount = isMarketplace ? Math.Max(0m, grp.Subtotal - totalCommission) : grp.Subtotal;
+                        var netSellerAmount = isMarketplace
+                            ? Math.Max(0m, grp.Subtotal - sellerFundedDiscount - totalCommission)
+                            : Math.Max(0m, grp.Subtotal - grpDiscount);
 
                         var sellerOrder = new DbSellerOrder
                         {
@@ -373,8 +415,10 @@ public static class OrderEndpoints
                             OrderStatus = "Pending",
                             PaymentStatus = "Pending",
                             Subtotal = grp.Subtotal,
+                            VoucherCode = grpDiscount > 0m ? voucherEval?.Voucher?.Code : null,
+                            DiscountAmount = grpDiscount,
                             ShippingFee = grp.ShippingFee,
-                            TotalAmount = grp.TotalAmount,
+                            TotalAmount = Math.Max(0m, grp.Subtotal - grpDiscount) + grp.ShippingFee,
                             CommissionAmount = totalCommission,
                             NetSellerAmount = netSellerAmount,
                             ReconciliationStatus = isMarketplace ? "Unreconciled" : "Official",
@@ -385,6 +429,19 @@ public static class OrderEndpoints
 
                         await txDb.SellerOrders.AddAsync(sellerOrder);
                         await txDb.SaveChangesAsync();
+
+                        if (grpDiscount > 0m && voucherEval?.Voucher != null)
+                        {
+                            await txDb.VoucherRedemptions.AddAsync(new DbVoucherRedemption
+                            {
+                                VoucherId = voucherEval.Voucher.Id,
+                                OrderId = newOrder.Id,
+                                SellerOrderId = sellerOrder.Id,
+                                UserId = userId.Value,
+                                DiscountAmount = grpDiscount,
+                                CreatedAt = now
+                            });
+                        }
 
                         foreach (var oi in grpItems)
                         {
@@ -397,6 +454,25 @@ public static class OrderEndpoints
                         allOrderItems.AddRange(grpItems);
                     }
 
+                    // C2. Tạo phiên thanh toán Sandbox nếu phương thức là online (VNPAY / MOMO / STRIPE)
+                    DbPaymentTransaction? createdPaymentTx = null;
+                    if (normalizedPaymentMethod != "COD")
+                    {
+                        createdPaymentTx = new DbPaymentTransaction
+                        {
+                            TransactionCode = PaymentEndpoints.GenerateTransactionCode(normalizedPaymentMethod, now),
+                            OrderId = newOrder.Id,
+                            UserId = userId.Value,
+                            Provider = normalizedPaymentMethod,
+                            Amount = totalAmount,
+                            Currency = currency,
+                            Status = "Pending",
+                            CreatedAt = now,
+                            UpdatedAt = now
+                        };
+                        await txDb.PaymentTransactions.AddAsync(createdPaymentTx);
+                    }
+
                     // D. Xóa giỏ hàng của User sau khi tạo đơn thành công
                     var userCartItems = await txDb.CartItems.Where(c => c.UserId == userId.Value).ToListAsync();
                     txDb.CartItems.RemoveRange(userCartItems);
@@ -406,6 +482,11 @@ public static class OrderEndpoints
 
                     newOrder.SellerOrders = createdSellerOrders;
                     newOrder.Items = allOrderItems;
+                    if (createdPaymentTx != null)
+                    {
+                        createdPaymentTx.Order = newOrder;
+                        newOrder.PaymentTransactions = new List<DbPaymentTransaction> { createdPaymentTx };
+                    }
                     createdOrder = newOrder;
                     break; // Thành công, thoát vòng lặp retry
                 }
@@ -424,6 +505,7 @@ public static class OrderEndpoints
                     var committedOrder = await fetchDb.Orders
                         .AsNoTracking()
                         .Include(o => o.Items)
+                        .Include(o => o.PaymentTransactions)
                         .Include(o => o.SellerOrders)
                             .ThenInclude(so => so.Items)
                         .FirstOrDefaultAsync(o => o.UserId == userId.Value && o.IdempotencyKey == cleanKey);
@@ -494,6 +576,7 @@ public static class OrderEndpoints
 
             var orders = await query
                 .Include(o => o.Items)
+                .Include(o => o.PaymentTransactions)
                 .Include(o => o.SellerOrders)
                     .ThenInclude(so => so.Items)
                 .OrderByDescending(o => o.CreatedAt)
@@ -527,6 +610,7 @@ public static class OrderEndpoints
             var order = await db.Orders
                 .AsNoTracking()
                 .Include(o => o.Items)
+                .Include(o => o.PaymentTransactions)
                 .Include(o => o.SellerOrders)
                     .ThenInclude(so => so.Items)
                 .FirstOrDefaultAsync(o => o.Id == id && o.UserId == userId.Value);
@@ -562,6 +646,7 @@ public static class OrderEndpoints
             {
                 var order = await db.Orders
                     .Include(o => o.Items)
+                    .Include(o => o.PaymentTransactions)
                     .Include(o => o.SellerOrders)
                         .ThenInclude(so => so.Items)
                     .FirstOrDefaultAsync(o => o.Id == id && o.UserId == userId.Value);
@@ -596,17 +681,49 @@ public static class OrderEndpoints
                         return Results.BadRequest(new { message = "No pending seller sub-orders remain to cancel." });
                     }
 
+                    bool wasPaidOnline = string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase);
+
                     foreach (var sub in pendingSubs)
                     {
                         sub.OrderStatus = "Cancelled";
                         sub.CancelledAt = now;
                         sub.CancelledBy = "Customer";
                         sub.CancellationReason = cleanReason;
+                        if (wasPaidOnline || string.Equals(sub.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+                        {
+                            sub.PaymentStatus = "Refunded";
+                            sub.RefundedAt = now;
+                            if (sub.SellerId.HasValue)
+                            {
+                                sub.ReconciliationStatus = "Refunded";
+                            }
+                        }
                         sub.UpdatedAt = now;
                         await MarketplaceOrderService.RestoreStockForOrderItemsAsync(db, sub.Items, now);
                     }
 
+                    foreach (var ptx in order.PaymentTransactions)
+                    {
+                        if (ptx.Status == "Pending")
+                        {
+                            ptx.Status = "Cancelled";
+                            ptx.FailureReason = "Order cancelled by customer.";
+                            ptx.CompletedAt = now;
+                            ptx.UpdatedAt = now;
+                        }
+                        else if (ptx.Status == "Succeeded")
+                        {
+                            ptx.Status = "Refunded";
+                            ptx.UpdatedAt = now;
+                        }
+                    }
+
                     order.OrderStatus = "Cancelled";
+                    if (wasPaidOnline)
+                    {
+                        order.PaymentStatus = "Refunded";
+                        order.RefundedAt = now;
+                    }
                     order.CancelledAt = now;
                     order.CancellationReason = cleanReason;
                     order.UpdatedAt = now;

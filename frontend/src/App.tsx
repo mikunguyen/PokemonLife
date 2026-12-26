@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, Suspense, lazy } from 'react';
 import './App.css';
 import { pokemonApi } from './services/pokemonApi';
 import type {
@@ -10,20 +10,29 @@ import type {
 import type { Product } from './types/product';
 import type { CartResponse } from './types/order';
 import { userCartApi, UserApiError, getUserErrorMessage } from './services/userOrdersApi';
-import { ProductGrid } from './components/products/ProductGrid';
-import { CartDrawer } from './components/products/CartDrawer';
-import { ProductManagement } from './components/products/ProductManagement';
 import { authApi } from './services/authApi';
 import type { User } from './types/auth';
-import { AuthModal } from './components/auth/AuthModal';
-import { ProfilePage } from './components/account/ProfilePage';
-import { AdminOrdersPage } from './components/admin/AdminOrdersPage';
-import { CheckoutPage } from './components/orders/CheckoutPage';
-import { MyOrdersPage } from './components/orders/MyOrdersPage';
-import { PokemonBuildPage } from './components/build/PokemonBuildPage';
-import { SellerOnboardingPage } from './components/seller/SellerOnboardingPage';
-import { SellerCenterPage } from './components/seller/SellerCenterPage';
-import { AdminMarketplacePage } from './components/admin/AdminMarketplacePage';
+import { useI18n } from './i18n/I18nContext';
+
+const ProductGrid = lazy(() => import('./components/products/ProductGrid').then(m => ({ default: m.ProductGrid })));
+const CartDrawer = lazy(() => import('./components/products/CartDrawer').then(m => ({ default: m.CartDrawer })));
+const ProductManagement = lazy(() => import('./components/products/ProductManagement').then(m => ({ default: m.ProductManagement })));
+const AuthModal = lazy(() => import('./components/auth/AuthModal').then(m => ({ default: m.AuthModal })));
+const ProfilePage = lazy(() => import('./components/account/ProfilePage').then(m => ({ default: m.ProfilePage })));
+const AdminOrdersPage = lazy(() => import('./components/admin/AdminOrdersPage').then(m => ({ default: m.AdminOrdersPage })));
+const CheckoutPage = lazy(() => import('./components/orders/CheckoutPage').then(m => ({ default: m.CheckoutPage })));
+const MyOrdersPage = lazy(() => import('./components/orders/MyOrdersPage').then(m => ({ default: m.MyOrdersPage })));
+const PokemonBuildPage = lazy(() => import('./components/build/PokemonBuildPage').then(m => ({ default: m.PokemonBuildPage })));
+const SellerOnboardingPage = lazy(() => import('./components/seller/SellerOnboardingPage').then(m => ({ default: m.SellerOnboardingPage })));
+const SellerCenterPage = lazy(() => import('./components/seller/SellerCenterPage').then(m => ({ default: m.SellerCenterPage })));
+const AdminMarketplacePage = lazy(() => import('./components/admin/AdminMarketplacePage').then(m => ({ default: m.AdminMarketplacePage })));
+
+const LazyTabFallback = () => (
+  <div style={{ textAlign: 'center', padding: '4rem 1.5rem', color: 'var(--text-secondary)' }}>
+    <div style={{ width: '36px', height: '36px', border: '3px solid var(--border-color)', borderTopColor: 'var(--accent-primary)', borderRadius: '50%', animation: 'spin 0.8s linear infinite', margin: '0 auto 0.85rem' }} />
+    <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>Loading module...</div>
+  </div>
+);
 
 // Generation & Formats for Pokémon Build Module
 const generationsList = [
@@ -52,6 +61,7 @@ const allFormats = [
 
 
 export default function App() {
+  const { lang, setLang, t } = useI18n();
   // Theme state
   const [theme, setThemeState] = useState<'light' | 'dark' | 'system'>(() => {
     return (localStorage.getItem('pokemonlife_theme') as any) || 'light';
@@ -208,7 +218,7 @@ export default function App() {
         search: search.trim() || undefined,
         type: selectedType !== 'All' ? selectedType : undefined,
         page,
-        pageSize: 18
+        pageSize: 24
       });
 
       let items = res.data || [];
@@ -323,7 +333,12 @@ export default function App() {
   };
 
   // Cart Actions (Backend SQLite API)
-  const handleAddToCart = async (product: Product, qty: number = 1, selectedSize?: string): Promise<boolean> => {
+  const handleAddToCart = async (
+    product: Product,
+    qty: number = 1,
+    selectedSize?: string,
+    customOptions?: { customCardId?: number; customFinish?: string }
+  ): Promise<boolean> => {
     if (!currentUser) {
       setAuthModalOpen(true);
       showCartToastError('Vui lòng đăng nhập để thêm sản phẩm vào giỏ hàng.');
@@ -332,7 +347,7 @@ export default function App() {
     setCartMutating(true);
     setCartError(null);
     try {
-      await userCartApi.addToCart(product.id, qty, selectedSize);
+      await userCartApi.addToCart(product.id, qty, selectedSize, customOptions);
       await refreshCart();
       return true;
     } catch (err: unknown) {
@@ -407,7 +422,7 @@ export default function App() {
                 className={`poke-nav-btn ${activeTab === 'data' ? 'active' : ''}`}
                 onClick={() => setActiveTab('data')}
               >
-                1. Pokémon Data
+                {t('nav.data')}
               </button>
             </li>
             <li>
@@ -415,7 +430,7 @@ export default function App() {
                 className={`poke-nav-btn ${activeTab === 'build' ? 'active' : ''}`}
                 onClick={() => setActiveTab('build')}
               >
-                2. Pokémon Build
+                {t('nav.build')}
               </button>
             </li>
             <li>
@@ -423,12 +438,34 @@ export default function App() {
                 className={`poke-nav-btn ${activeTab === 'products' ? 'active' : ''}`}
                 onClick={() => setActiveTab('products')}
               >
-                3. Pokémon Products
+                {t('nav.products')}
               </button>
             </li>
           </ul>
 
           <div className="poke-nav-right">
+            {/* Language Switcher: EN / VI */}
+            <div className="poke-theme-switcher" role="group" aria-label="Language switcher">
+              <button
+                type="button"
+                className={`poke-theme-btn ${lang === 'en' ? 'active' : ''}`}
+                onClick={() => setLang('en')}
+                title="English"
+                style={{ fontSize: '0.7rem', fontWeight: 800, padding: '4px 7px', width: 'auto' }}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                className={`poke-theme-btn ${lang === 'vi' ? 'active' : ''}`}
+                onClick={() => setLang('vi')}
+                title="Tiếng Việt"
+                style={{ fontSize: '0.7rem', fontWeight: 800, padding: '4px 7px', width: 'auto' }}
+              >
+                VI
+              </button>
+            </div>
+
             {/* Theme Switcher: Sun (Light), Moon (Dark), Monitor (System) */}
             <div className="poke-theme-switcher" role="group" aria-label="Theme mode switcher">
               <button 
@@ -463,7 +500,7 @@ export default function App() {
             {/* Shopping Cart Pill */}
             <button className="poke-cart-btn" onClick={() => setCartOpen(true)}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
-              <span>Cart</span>
+              <span>{t('nav.cart')}</span>
               <span className="poke-cart-badge">{totalCartCount}</span>
             </button>
 
@@ -485,7 +522,7 @@ export default function App() {
                   onClick={() => setActiveTab('my-orders')}
                   title="Xem lịch sử đơn hàng của tôi"
                 >
-                  <span>📦 My Orders</span>
+                  <span>📦 {t('nav.myOrders')}</span>
                 </button>
                 {currentUser.isApprovedSeller ? (
                   <button
@@ -503,7 +540,7 @@ export default function App() {
                     onClick={() => setActiveTab('seller-center')}
                     title="Open Seller Center"
                   >
-                    <span>🏪 Seller Center</span>
+                    <span>🏪 {t('nav.sellerCenter')}</span>
                   </button>
                 ) : currentUser.role !== 'Admin' && (
                   <button
@@ -521,7 +558,7 @@ export default function App() {
                     onClick={() => setActiveTab('seller-apply')}
                     title="Apply to sell on PokémonLife Marketplace"
                   >
-                    <span>Become Seller</span>
+                    <span>{t('nav.becomeSeller')}</span>
                   </button>
                 )}
               </>
@@ -698,6 +735,7 @@ export default function App() {
 
       {/* Main View Area */}
       <main className="poke-main-content">
+        <Suspense fallback={<LazyTabFallback />}>
         {/* ===================================================================
             TAB 1: POKÉMON DATA (ENCYCLOPEDIA)
             =================================================================== */}
@@ -1083,6 +1121,7 @@ export default function App() {
             onOpenCart={() => setCartOpen(true)}
             isAuthenticated={Boolean(currentUser)}
             onOpenMyOrders={() => setActiveTab('my-orders')}
+            onOpenSignIn={() => setAuthModalOpen(true)}
           />
         )}
 
@@ -1215,6 +1254,8 @@ export default function App() {
             currentUser={currentUser}
             onNavigateToStore={() => setActiveTab('products')}
             onOpenSignIn={() => setAuthModalOpen(true)}
+            onCartUpdated={refreshCart}
+            onOpenCart={() => setCartOpen(true)}
           />
         )}
 
@@ -1225,6 +1266,8 @@ export default function App() {
           <ProfilePage
             currentUser={currentUser}
             onNavigateTab={tab => setActiveTab(tab)}
+            onOpenSignIn={() => setAuthModalOpen(true)}
+            onAddCustomPrintToCart={handleAddToCart}
             onLogout={async () => {
               await authApi.logout();
               setCurrentUser(null);
@@ -1232,6 +1275,7 @@ export default function App() {
             }}
           />
         )}
+        </Suspense>
       </main>
 
       {/* ===================================================================
@@ -1668,20 +1712,22 @@ export default function App() {
       {/* ===================================================================
           SHOPPING CART DRAWER (BACKEND SQLITE CART)
           =================================================================== */}
-      <CartDrawer
-        isOpen={cartOpen}
-        onClose={() => setCartOpen(false)}
-        isAuthenticated={Boolean(currentUser)}
-        cart={cart}
-        loading={cartLoading}
-        mutating={cartMutating}
-        error={cartError}
-        onUpdateQty={handleUpdateCartQty}
-        onRemoveItem={handleRemoveCartItem}
-        onClearCart={handleClearCart}
-        onProceedToCheckout={() => setActiveTab('checkout')}
-        onOpenSignIn={() => setAuthModalOpen(true)}
-      />
+      <Suspense fallback={null}>
+        <CartDrawer
+          isOpen={cartOpen}
+          onClose={() => setCartOpen(false)}
+          isAuthenticated={Boolean(currentUser)}
+          cart={cart}
+          loading={cartLoading}
+          mutating={cartMutating}
+          error={cartError}
+          onUpdateQty={handleUpdateCartQty}
+          onRemoveItem={handleRemoveCartItem}
+          onClearCart={handleClearCart}
+          onProceedToCheckout={() => setActiveTab('checkout')}
+          onOpenSignIn={() => setAuthModalOpen(true)}
+        />
+      </Suspense>
 
       {cartToastError && (
         <div
@@ -1706,20 +1752,22 @@ export default function App() {
       {/* ===================================================================
           USER AUTHENTICATION & PROFILE MODAL
           =================================================================== */}
-      <AuthModal
-        isOpen={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        currentUser={currentUser}
-        onLoginSuccess={user => setCurrentUser(user)}
-        onOpenProfile={() => setActiveTab('profile')}
-        onLogoutSuccess={() => {
-          setCurrentUser(null);
-          setCart(null);
-          if (activeTab === 'manage-products' || activeTab === 'admin-orders' || activeTab === 'profile' || activeTab === 'checkout' || activeTab === 'my-orders') {
-            setActiveTab('products');
-          }
-        }}
-      />
+      <Suspense fallback={null}>
+        <AuthModal
+          isOpen={authModalOpen}
+          onClose={() => setAuthModalOpen(false)}
+          currentUser={currentUser}
+          onLoginSuccess={user => setCurrentUser(user)}
+          onOpenProfile={() => setActiveTab('profile')}
+          onLogoutSuccess={() => {
+            setCurrentUser(null);
+            setCart(null);
+            if (activeTab === 'manage-products' || activeTab === 'admin-orders' || activeTab === 'profile' || activeTab === 'checkout' || activeTab === 'my-orders') {
+              setActiveTab('products');
+            }
+          }}
+        />
+      </Suspense>
     </div>
   );
 }

@@ -53,6 +53,12 @@ public class DbOrder
     [Column(TypeName = "decimal(18,2)")]
     public decimal Subtotal { get; set; }
 
+    [MaxLength(40)]
+    public string? VoucherCode { get; set; }
+
+    [Column(TypeName = "decimal(18,2)")]
+    public decimal DiscountAmount { get; set; }
+
     [Required]
     [Column(TypeName = "decimal(18,2)")]
     public decimal ShippingFee { get; set; }
@@ -91,4 +97,6 @@ public class DbOrder
     public List<DbSellerOrder> SellerOrders { get; set; } = new();
 
     public List<DbOrderItem> Items { get; set; } = new();
+
+    public List<DbPaymentTransaction> PaymentTransactions { get; set; } = new();
 }

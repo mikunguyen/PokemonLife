@@ -1,6 +1,7 @@
 import React from 'react';
 import type { ProductFilterState } from '../../types/product';
 import { productsApi } from '../../services/productsApi';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface ProductFilterProps {
   filter: ProductFilterState;
@@ -17,6 +18,7 @@ export const ProductFilter: React.FC<ProductFilterProps> = ({
   availableBrands = [],
   availableConditions = []
 }) => {
+  const { t } = useI18n();
   const categories = filter.section === 'TradingCards'
     ? (['All', ...productsApi.getTradingCardCategories()] as ProductFilterState['category'][])
     : filter.section === 'Merchandise'
@@ -33,7 +35,7 @@ export const ProductFilter: React.FC<ProductFilterProps> = ({
           <input 
             type="text" 
             className="poke-search-input" 
-            placeholder="Search trading cards, booster boxes, sleeves, hoodies..." 
+            placeholder={t('store.searchPlaceholder')} 
             value={filter.search}
             onChange={e => onChange({ ...filter, search: e.target.value })}
           />
@@ -134,11 +136,29 @@ export const ProductFilter: React.FC<ProductFilterProps> = ({
               fontSize: '0.8rem'
             }}
           />
+          {[
+            { label: '<$15', min: '', max: '15' },
+            { label: '$15–50', min: '15', max: '50' },
+            { label: '$50+', min: '50', max: '' }
+          ].map(pr => {
+            const active = (filter.minPrice || '') === pr.min && (filter.maxPrice || '') === pr.max;
+            return (
+              <button
+                key={pr.label}
+                type="button"
+                className={`poke-filter-pill ${active ? 'active' : ''}`}
+                style={{ padding: '0.25rem 0.55rem', fontSize: '0.72rem' }}
+                onClick={() => onChange({ ...filter, minPrice: active ? '' : pr.min, maxPrice: active ? '' : pr.max })}
+              >
+                {pr.label}
+              </button>
+            );
+          })}
         </div>
 
         {/* Sort selector */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>Sort:</span>
+          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)' }}>{t('store.sort')}:</span>
           <select 
             value={filter.sortBy}
             onChange={e => onChange({ ...filter, sortBy: e.target.value as ProductFilterState['sortBy'] })}
@@ -170,18 +190,18 @@ export const ProductFilter: React.FC<ProductFilterProps> = ({
             onChange={e => onChange({ ...filter, inStockOnly: e.target.checked })}
             style={{ accentColor: 'var(--accent-primary)', width: '16px', height: '16px' }}
           />
-          In Stock Only
+          {t('store.inStockOnly')}
         </label>
 
         {/* Results Counter */}
         <span style={{ marginLeft: 'auto', fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-          Showing <strong>{totalResults}</strong> products
+          {t('store.showing')} <strong>{totalResults}</strong> {t('store.productsWord')}
         </span>
       </div>
 
       {/* Category Pills */}
       <div className="poke-filter-pills" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem', alignItems: 'center' }}>
-        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', marginRight: '0.25rem' }}>Category:</span>
+        <span style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-main)', marginRight: '0.25rem' }}>{t('store.category')}:</span>
         {categories.map(cat => (
           <button 
             key={cat}

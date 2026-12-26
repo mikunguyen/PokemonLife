@@ -6,6 +6,7 @@ import { ProductFilter } from './ProductFilter';
 import { ProductDetailModal } from './ProductDetailModal';
 import { SellerStorefrontModal } from './SellerStorefrontModal';
 import { CustomCardCreatorModal } from '../cards/CustomCardCreatorModal';
+import { useI18n } from '../../i18n/I18nContext';
 
 const TRADING_CARD_SHELVES: { title: string; subtitle: string; categories: string[] }[] = [
   {
@@ -65,6 +66,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   onOpenMyOrders,
   onOpenSignIn
 }) => {
+  const { t } = useI18n();
   const [products, setProducts] = useState<Product[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [officialCount, setOfficialCount] = useState(0);
@@ -94,7 +96,30 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
   const [storefrontSlug, setStorefrontSlug] = useState<string | null>(null);
   const [customCreatorOpen, setCustomCreatorOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [wishlistOnly, setWishlistOnly] = useState(false);
+  const [wishlistIds, setWishlistIds] = useState<number[]>(() => {
+    try {
+      const raw = localStorage.getItem('pokemonlife_wishlist_v1');
+      const parsed = raw ? (JSON.parse(raw) as number[]) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  });
   const filterBarRef = useRef<HTMLDivElement | null>(null);
+
+  const toggleWishlist = (productId: number, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setWishlistIds(prev => {
+      const next = prev.includes(productId) ? prev.filter(id => id !== productId) : [...prev, productId];
+      try {
+        localStorage.setItem('pokemonlife_wishlist_v1', JSON.stringify(next));
+      } catch {
+        // Ignore quota errors
+      }
+      return next;
+    });
+  };
 
   const loadProducts = useCallback(async () => {
     setLoading(true);
@@ -226,13 +251,13 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '3px 10px', backgroundColor: 'var(--accent-light)', color: 'var(--accent-primary)', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', marginBottom: '0.55rem' }}>
-              Official Store • Marketplace • Trading Cards Studio
+              {t('store.badge')}
             </div>
             <h1 style={{ fontSize: '1.9rem', fontWeight: 800, margin: '0 0 0.35rem', color: 'var(--text-main)', letterSpacing: '-0.02em' }}>
-              3. Pokémon Products, Trading Cards & Marketplace
+              {t('store.title')}
             </h1>
             <p style={{ color: 'var(--text-secondary)', margin: 0, fontSize: '0.94rem', maxWidth: '720px', lineHeight: 1.5 }}>
-              Browse Official merchandise, Trading Cards, sealed boosters, archival protection gear, or design your own original card.
+              {t('store.subtitle')}
             </p>
           </div>
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
@@ -241,28 +266,35 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
               className="poke-btn poke-btn-primary poke-btn-sm"
               onClick={() => setCustomCreatorOpen(true)}
             >
-              ✨ Custom Card Creator
+              {t('store.customCreator')}
             </button>
             <button
               type="button"
               className={`poke-btn poke-btn-sm ${currentSource === 'All' ? 'poke-btn-primary' : 'poke-btn-secondary'}`}
               onClick={() => handleSourceSwitch('All')}
             >
-              All ({totalCount})
+              {t('store.all')} ({totalCount})
             </button>
             <button
               type="button"
               className={`poke-btn poke-btn-sm ${currentSource === 'Official' ? 'poke-btn-primary' : 'poke-btn-secondary'}`}
               onClick={() => handleSourceSwitch('Official')}
             >
-              Official ({officialCount})
+              {t('store.official')} ({officialCount})
             </button>
             <button
               type="button"
               className={`poke-btn poke-btn-sm ${currentSource === 'Marketplace' ? 'poke-btn-primary' : 'poke-btn-secondary'}`}
               onClick={() => handleSourceSwitch('Marketplace')}
             >
-              Marketplace ({marketplaceCount})
+              {t('store.marketplace')} ({marketplaceCount})
+            </button>
+            <button
+              type="button"
+              className={`poke-btn poke-btn-sm ${wishlistOnly ? 'poke-btn-primary' : 'poke-btn-secondary'}`}
+              onClick={() => setWishlistOnly(v => !v)}
+            >
+              {t('store.saved')} ({wishlistIds.length})
             </button>
             {isAuthenticated && onOpenMyOrders && (
               <button
@@ -270,7 +302,7 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 className="poke-btn poke-btn-secondary poke-btn-sm"
                 onClick={onOpenMyOrders}
               >
-                My Orders
+                {t('nav.myOrders')}
               </button>
             )}
           </div>
@@ -283,21 +315,21 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
             className={`poke-filter-pill ${currentSection === 'All' ? 'active' : ''}`}
             onClick={() => handleSectionSwitch('All')}
           >
-            All Store Sections
+            {t('store.allSections')}
           </button>
           <button
             type="button"
             className={`poke-filter-pill ${currentSection === 'TradingCards' ? 'active' : ''}`}
             onClick={() => handleSectionSwitch('TradingCards')}
           >
-            🃏 Dedicated Trading Card Store ({currentSection === 'TradingCards' ? totalCount : tradingCardCount})
+            {t('store.tcgSection')} ({currentSection === 'TradingCards' ? totalCount : tradingCardCount})
           </button>
           <button
             type="button"
             className={`poke-filter-pill ${currentSection === 'Merchandise' ? 'active' : ''}`}
             onClick={() => handleSectionSwitch('Merchandise')}
           >
-            👕 Apparel &amp; Merchandise ({currentSection === 'Merchandise' ? totalCount : merchandiseCount})
+            {t('store.merchSection')} ({currentSection === 'Merchandise' ? totalCount : merchandiseCount})
           </button>
         </div>
       </div>
@@ -348,11 +380,87 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
         <ProductFilter
           filter={filter}
           onChange={handleFilterChange}
-          totalResults={totalCount}
+          totalResults={wishlistOnly ? products.filter(p => wishlistIds.includes(p.id)).length : totalCount}
           availableBrands={availableBrands}
           availableConditions={availableConditions}
         />
       </div>
+
+      {/* Trust & Shipping Guarantee Strip (Amazon / Shopee style) */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+        gap: '0.55rem',
+        marginBottom: '1rem',
+        padding: '0.65rem 0.9rem',
+        backgroundColor: 'var(--card-bg)',
+        border: '1px solid var(--border-color)',
+        borderRadius: 'var(--radius-md)',
+        fontSize: '0.78rem',
+        color: 'var(--text-secondary)',
+        fontWeight: 600
+      }}>
+        <div>{t('store.trustFreeShip')}</div>
+        <div>{t('store.trustAuth')}</div>
+        <div>{t('store.trustCod')}</div>
+        <div>{t('store.trustProtected')}</div>
+      </div>
+
+      {/* Active Filter Chips Bar */}
+      {(filter.category !== 'All' || (filter.brand && filter.brand !== 'All') || (filter.condition && filter.condition !== 'All') || filter.minPrice || filter.maxPrice || filter.inStockOnly || wishlistOnly || filter.search.trim()) && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0.4rem', marginBottom: '1rem' }}>
+          <span style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--text-secondary)' }}>Active filters:</span>
+          {filter.search.trim() && (
+            <button type="button" className="pb-mini-btn" onClick={() => handleFilterChange({ ...filter, search: '' })}>
+              Search: “{filter.search.trim()}” ✕
+            </button>
+          )}
+          {filter.category !== 'All' && (
+            <button type="button" className="pb-mini-btn" onClick={() => handleFilterChange({ ...filter, category: 'All' })}>
+              {filter.category} ✕
+            </button>
+          )}
+          {filter.brand && filter.brand !== 'All' && (
+            <button type="button" className="pb-mini-btn" onClick={() => handleFilterChange({ ...filter, brand: 'All' })}>
+              Brand: {filter.brand} ✕
+            </button>
+          )}
+          {filter.condition && filter.condition !== 'All' && (
+            <button type="button" className="pb-mini-btn" onClick={() => handleFilterChange({ ...filter, condition: 'All' })}>
+              Condition: {filter.condition} ✕
+            </button>
+          )}
+          {(filter.minPrice || filter.maxPrice) && (
+            <button type="button" className="pb-mini-btn" onClick={() => handleFilterChange({ ...filter, minPrice: '', maxPrice: '' })}>
+              Price: {filter.minPrice ? `$${filter.minPrice}` : '$0'}–{filter.maxPrice ? `$${filter.maxPrice}` : '∞'} ✕
+            </button>
+          )}
+          {filter.inStockOnly && (
+            <button type="button" className="pb-mini-btn" onClick={() => handleFilterChange({ ...filter, inStockOnly: false })}>
+              In Stock Only ✕
+            </button>
+          )}
+          {wishlistOnly && (
+            <button type="button" className="pb-mini-btn" onClick={() => setWishlistOnly(false)}>
+              ♥ Saved Only ✕
+            </button>
+          )}
+          <button
+            type="button"
+            className="pb-mini-btn"
+            style={{ color: 'var(--accent-primary)', borderColor: 'var(--accent-primary)' }}
+            onClick={() => {
+              setWishlistOnly(false);
+              handleFilterChange({
+                category: 'All', search: '', sortBy: 'featured', inStockOnly: false,
+                source: 'All', section: 'All', brand: 'All', condition: 'All', minPrice: '', maxPrice: ''
+              });
+            }}
+          >
+            Clear all
+          </button>
+        </div>
+      )}
 
       {/* Loading State */}
       {loading && (
@@ -432,13 +540,17 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
                 </div>
 
                 <div className="poke-card-grid">
-                  {shelfProducts.map(product => (
+                  {shelfProducts
+                    .filter(p => !wishlistOnly || wishlistIds.includes(p.id))
+                    .map(product => (
                     <ProductCard
                       key={product.id}
                       product={product}
                       onSelect={setSelectedProduct}
                       onAddToCart={handleCardAddToCart}
                       onOpenSeller={slug => setStorefrontSlug(slug)}
+                      isWishlisted={wishlistIds.includes(product.id)}
+                      onToggleWishlist={toggleWishlist}
                     />
                   ))}
                 </div>
@@ -452,13 +564,17 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       {!loading && !error && products.length > 0 && !showTradingCardShelves && (
         <>
           <div className="poke-card-grid">
-            {products.map(product => (
+            {products
+              .filter(p => !wishlistOnly || wishlistIds.includes(p.id))
+              .map(product => (
               <ProductCard
                 key={product.id}
                 product={product}
                 onSelect={setSelectedProduct}
                 onAddToCart={handleCardAddToCart}
                 onOpenSeller={slug => setStorefrontSlug(slug)}
+                isWishlisted={wishlistIds.includes(product.id)}
+                onToggleWishlist={toggleWishlist}
               />
             ))}
           </div>
@@ -481,6 +597,8 @@ export const ProductGrid: React.FC<ProductGridProps> = ({
       {selectedProduct && (
         <ProductDetailModal
           product={selectedProduct}
+          allProducts={products}
+          onSelectRelated={p => setSelectedProduct(p)}
           onClose={() => setSelectedProduct(null)}
           onAddToCart={handleModalAddToCart}
           onOpenSeller={slug => setStorefrontSlug(slug)}

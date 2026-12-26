@@ -67,6 +67,15 @@ public class PokemonDbContext : DbContext
     public DbSet<DbCustomCard> CustomCards => Set<DbCustomCard>();
     public DbSet<DbCustomCardReport> CustomCardReports => Set<DbCustomCardReport>();
 
+    // Phase 7: Address Book, Product Gallery & Vouchers
+    public DbSet<DbUserAddress> UserAddresses => Set<DbUserAddress>();
+    public DbSet<DbProductImage> ProductImages => Set<DbProductImage>();
+    public DbSet<DbVoucher> Vouchers => Set<DbVoucher>();
+    public DbSet<DbVoucherRedemption> VoucherRedemptions => Set<DbVoucherRedemption>();
+
+    // Phase 8: Online Payment Gateway Sandbox (VNPay, MoMo, Stripe)
+    public DbSet<DbPaymentTransaction> PaymentTransactions => Set<DbPaymentTransaction>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         base.OnModelCreating(modelBuilder);
@@ -751,6 +760,84 @@ public class PokemonDbContext : DbContext
                   .HasForeignKey(e => e.ReviewedByUserId)
                   .IsRequired(false)
                   .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // Phase 7: UserAddresses, ProductImages, Vouchers & VoucherRedemptions
+        modelBuilder.Entity<DbUserAddress>(entity =>
+        {
+            entity.HasIndex(e => e.UserId);
+            entity.HasOne(e => e.User)
+                  .WithMany()
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DbProductImage>(entity =>
+        {
+            entity.HasIndex(e => new { e.ProductId, e.SortOrder });
+            entity.HasOne(e => e.Product)
+                  .WithMany(p => p.Images)
+                  .HasForeignKey(e => e.ProductId)
+                  .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<DbVoucher>(entity =>
+        {
+            entity.HasIndex(e => e.Code).IsUnique();
+            entity.HasIndex(e => e.SellerId);
+            entity.HasIndex(e => e.IsActive);
+
+            entity.HasOne(e => e.Seller)
+                  .WithMany()
+                  .HasForeignKey(e => e.SellerId)
+                  .IsRequired(false)
+                  .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(e => e.CreatedByUser)
+                  .WithMany()
+                  .HasForeignKey(e => e.CreatedByUserId)
+                  .IsRequired(false)
+                  .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<DbVoucherRedemption>(entity =>
+        {
+            entity.HasIndex(e => new { e.VoucherId, e.UserId });
+            entity.HasIndex(e => e.OrderId);
+
+            entity.HasOne(e => e.Voucher)
+                  .WithMany()
+                  .HasForeignKey(e => e.VoucherId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.Order)
+                  .WithMany()
+                  .HasForeignKey(e => e.OrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.User)
+                  .WithMany()
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // Phase 8: Online Payment Gateway Sandbox
+        modelBuilder.Entity<DbPaymentTransaction>(entity =>
+        {
+            entity.HasIndex(e => e.TransactionCode).IsUnique();
+            entity.HasIndex(e => e.OrderId);
+            entity.HasIndex(e => e.UserId);
+            entity.HasIndex(e => e.Status);
+
+            entity.HasOne(e => e.Order)
+                  .WithMany(o => o.PaymentTransactions)
+                  .HasForeignKey(e => e.OrderId)
+                  .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(e => e.User)
+                  .WithMany()
+                  .HasForeignKey(e => e.UserId)
+                  .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -1,12 +1,22 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { User } from '../../types/auth';
-import type { CartResponse, UserOrderResponse } from '../../types/order';
+import type {
+  CartResponse,
+  UserOrderResponse,
+  PaymentMethod,
+  PaymentMethodInfo,
+  PaymentTransactionDto
+} from '../../types/order';
+import type { UserAddress, VoucherItem, VoucherPreviewResponse } from '../../types/ecommerce';
 import {
   userOrdersApi,
   UserApiError,
   getUserErrorMessage,
   createIdempotencyKey
 } from '../../services/userOrdersApi';
+import { PaymentSandboxModal } from './PaymentSandboxModal';
+import { ecommerceApi } from '../../services/ecommerceApi';
+import { useI18n } from '../../i18n/I18nContext';
 import {
   formatMoney,
   formatVnDateTime,
@@ -31,6 +41,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   onNavigateToStore,
   onOpenSignIn
 }) => {
+  const { t } = useI18n();
   const [recipientName, setRecipientName] = useState(
     () => currentUser?.username || ''
   );
@@ -39,10 +50,71 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
   const [note, setNote] = useState('');
   const [idempotencyKey, setIdempotencyKey] = useState(() => createIdempotencyKey());
 
+  // Address Book state
+  const [savedAddresses, setSavedAddresses] = useState<UserAddress[]>([]);
+  const [saveAddressChecked, setSaveAddressChecked] = useState(false);
+
+  // Voucher state
+  const [availableVouchers, setAvailableVouchers] = useState<VoucherItem[]>([]);
+  const [voucherInput, setVoucherInput] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState<VoucherPreviewResponse | null>(null);
+  const [voucherBusy, setVoucherBusy] = useState(false);
+  const [voucherError, setVoucherError] = useState<string | null>(null);
+
+  // Payment Method & Sandbox Modal state
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('COD');
+  const [paymentMethods, setPaymentMethods] = useState<PaymentMethodInfo[]>([
+    { code: 'COD', name: 'Cash on Delivery (COD)', description: 'Pay with cash upon delivery.', isOnline: false, isSandbox: false, badge: 'Standard' },
+    { code: 'VNPAY', name: 'VNPay QR / ATM Sandbox', description: 'Simulated VNPay QR & NCB card.', isOnline: true, isSandbox: true, badge: 'Sandbox' },
+    { code: 'MOMO', name: 'MoMo E-Wallet Sandbox', description: 'Simulated MoMo QR / E-Wallet.', isOnline: true, isSandbox: true, badge: 'Sandbox' },
+    { code: 'STRIPE', name: 'Stripe Card Sandbox', description: 'Simulated Visa/Mastercard 4242.', isOnline: true, isSandbox: true, badge: 'Sandbox' }
+  ]);
+  const [activePaymentTx, setActivePaymentTx] = useState<PaymentTransactionDto | null>(null);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [placedOrder, setPlacedOrder] = useState<UserOrderResponse | null>(null);
   const [wasReplay, setWasReplay] = useState(false);
+
+  useEffect(() => {
+    ecommerceApi.getAvailableVouchers()
+      .then(v => setAvailableVouchers(v))
+      .catch(() => {});
+
+    userOrdersApi.getPaymentMethods()
+      .then(m => { if (m && m.length > 0) setPaymentMethods(m); })
+      .catch(() => {});
+
+    if (!currentUser) return;
+    ecommerceApi.getAddresses()
+      .then(list => {
+        setSavedAddresses(list);
+        const def = list.find(a => a.isDefault) || list[0];
+        if (def) {
+          setRecipientName(prev => (prev && prev !== currentUser.username ? prev : def.recipientName));
+          setPhoneNumber(prev => prev || def.phoneNumber);
+          setShippingAddress(prev => prev || def.shippingAddress);
+        }
+      })
+      .catch(() => {});
+  }, [currentUser]);
+
+  const applyVoucherCode = async (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase();
+    if (!clean) return;
+    setVoucherBusy(true);
+    setVoucherError(null);
+    try {
+      const preview = await ecommerceApi.previewVoucher(clean);
+      setAppliedVoucher(preview);
+      setVoucherInput(preview.voucher.code);
+    } catch (err) {
+      setAppliedVoucher(null);
+      setVoucherError(err instanceof Error ? err.message : 'Invalid voucher code.');
+    } finally {
+      setVoucherBusy(false);
+    }
+  };
 
   if (!currentUser) {
     return (
@@ -141,10 +213,49 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
                   {pBadge.label}
                 </span>
               </div>
-              <div><strong>Phương thức:</strong> {placedOrder.paymentMethod} (Thanh toán khi nhận hàng)</div>
+              <div><strong>Phương thức:</strong> {placedOrder.paymentMethod} {placedOrder.paymentMethod === 'COD' ? '(Thanh toán khi nhận hàng)' : '(Online Sandbox)'}</div>
               <div><strong>Thời gian đặt:</strong> {formatVnDateTime(placedOrder.createdAt)}</div>
             </div>
           </div>
+
+          {placedOrder.paymentMethod !== 'COD' && placedOrder.paymentStatus === 'Pending' && placedOrder.orderStatus !== 'Cancelled' && (
+            <div
+              style={{
+                padding: '1rem 1.25rem',
+                borderRadius: 'var(--radius-md)',
+                backgroundColor: 'var(--well-bg)',
+                border: '1px solid var(--accent-primary)',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '0.75rem'
+              }}
+            >
+              <div>
+                <strong style={{ color: 'var(--text-main)' }}>💳 Hoàn tất thanh toán qua {placedOrder.paymentMethod} Sandbox</strong>
+                <div style={{ fontSize: '0.82rem', color: 'var(--text-secondary)', marginTop: '2px' }}>
+                  Đơn hàng đã được giữ hàng thành công. Mở cổng thanh toán mô phỏng để xác nhận thanh toán ngay.
+                </div>
+              </div>
+              <button
+                type="button"
+                className="poke-btn poke-btn-primary poke-btn-sm"
+                onClick={async () => {
+                  try {
+                    const session = placedOrder.latestPaymentTransaction && placedOrder.latestPaymentTransaction.status === 'Pending'
+                      ? placedOrder.latestPaymentTransaction
+                      : await userOrdersApi.createOrGetOrderPaymentSession(placedOrder.id, placedOrder.paymentMethod);
+                    setActivePaymentTx(session);
+                  } catch (err) {
+                    setError(getUserErrorMessage(err));
+                  }
+                }}
+              >
+                {t('orders.payNow')}
+              </button>
+            </div>
+          )}
 
           {/* Seller Sub-orders or Items Snapshot */}
           {placedOrder.sellerOrders && placedOrder.sellerOrders.length > 0 ? (
@@ -223,6 +334,19 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             </button>
           </div>
         </div>
+
+        {activePaymentTx && (
+          <PaymentSandboxModal
+            transaction={activePaymentTx}
+            orderCode={placedOrder.orderCode}
+            onClose={() => setActivePaymentTx(null)}
+            onCompleted={async () => {
+              const refreshed = await userOrdersApi.getOrderDetail(placedOrder.id);
+              setPlacedOrder(refreshed);
+              await onOrderCreated();
+            }}
+          />
+        )}
       </div>
     );
   }
@@ -282,18 +406,36 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
     setSubmitting(true);
     try {
+      if (saveAddressChecked && currentUser) {
+        try {
+          await ecommerceApi.createAddress({
+            label: savedAddresses.length === 0 ? 'Home' : `Address #${savedAddresses.length + 1}`,
+            recipientName: cleanName,
+            phoneNumber: cleanPhone,
+            shippingAddress: cleanAddress,
+            isDefault: savedAddresses.length === 0
+          });
+        } catch {
+          // Non-blocking: address save limit or duplicate does not block checkout
+        }
+      }
+
       const { order, isReplay } = await userOrdersApi.checkout({
         recipientName: cleanName,
         phoneNumber: cleanPhone,
         shippingAddress: cleanAddress,
         note: note.trim() ? note.trim() : null,
-        paymentMethod: 'COD',
-        idempotencyKey
+        paymentMethod,
+        idempotencyKey,
+        voucherCode: appliedVoucher?.voucher.code || null
       });
 
       setPlacedOrder(order);
       setWasReplay(isReplay);
       setIdempotencyKey(createIdempotencyKey());
+      if (order.paymentMethod !== 'COD' && order.paymentStatus === 'Pending' && order.latestPaymentTransaction) {
+        setActivePaymentTx(order.latestPaymentTransaction);
+      }
       await onOrderCreated();
     } catch (err: unknown) {
       if (err instanceof UserApiError && err.status === 422) {
@@ -313,14 +455,14 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.5rem' }}>
         <div>
           <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 800, color: 'var(--text-main)' }}>
-            🧾 Xác nhận & Đặt hàng (Checkout)
+            {t('checkout.title')}
           </h1>
           <p style={{ margin: '0.25rem 0 0', color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
-            Giá bán, tồn kho và phí vận chuyển được máy chủ xác minh trực tiếp khi tạo đơn.
+            {t('checkout.subtitle')}
           </p>
         </div>
         <button type="button" className="poke-btn poke-btn-secondary poke-btn-sm" onClick={onNavigateToStore}>
-          ← Quay lại cửa hàng
+          {t('checkout.backToStore')}
         </button>
       </div>
 
@@ -366,12 +508,37 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           style={{ padding: '1.5rem', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', gap: '1rem' }}
         >
           <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-main)' }}>
-            📍 Thông tin người nhận
+            {t('checkout.savedAddresses')}
           </h2>
+
+          {savedAddresses.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.45rem' }}>
+              {savedAddresses.map(addr => (
+                <button
+                  key={addr.id}
+                  type="button"
+                  className="pb-mini-btn"
+                  style={{
+                    padding: '0.38rem 0.65rem',
+                    fontSize: '0.76rem',
+                    borderColor: shippingAddress === addr.shippingAddress ? 'var(--accent-primary)' : undefined,
+                    color: shippingAddress === addr.shippingAddress ? 'var(--accent-primary)' : undefined
+                  }}
+                  onClick={() => {
+                    setRecipientName(addr.recipientName);
+                    setPhoneNumber(addr.phoneNumber);
+                    setShippingAddress(addr.shippingAddress);
+                  }}
+                >
+                  {addr.isDefault ? '★ ' : ''}{addr.label}: {addr.recipientName}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div>
             <label style={{ display: 'block', fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '4px' }}>
-              Họ và tên người nhận *
+              {t('checkout.recipient')}
             </label>
             <input
               type="text"
@@ -435,21 +602,114 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             />
           </div>
 
-          {/* Payment Method Box */}
-          <div
-            style={{
-              padding: '0.9rem 1rem',
-              backgroundColor: 'var(--well-bg)',
-              border: '1px solid var(--accent-primary)',
-              borderRadius: 'var(--radius-md)'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 800, color: 'var(--text-main)', fontSize: '0.92rem' }}>
-              <span>💵</span>
-              <span>Phương thức thanh toán: Cash on Delivery (COD)</span>
+          <label style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.82rem', fontWeight: 600, color: 'var(--text-main)', cursor: 'pointer' }}>
+            <input type="checkbox" checked={saveAddressChecked} onChange={e => setSaveAddressChecked(e.target.checked)} />
+            {t('checkout.saveAddressOption')}
+          </label>
+
+          {/* Voucher Picker & Input */}
+          <div style={{ padding: '0.85rem 1rem', backgroundColor: 'var(--well-bg)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <strong style={{ fontSize: '0.86rem', color: 'var(--text-main)' }}>{t('checkout.voucherSection')}</strong>
+            <div style={{ display: 'flex', gap: '0.45rem' }}>
+              <input
+                type="text"
+                className="poke-input"
+                style={{ flex: 1, padding: '0.45rem 0.7rem', borderRadius: '6px', fontFamily: 'monospace' }}
+                placeholder={t('checkout.voucherPlaceholder')}
+                value={voucherInput}
+                onChange={e => setVoucherInput(e.target.value.toUpperCase())}
+              />
+              {appliedVoucher ? (
+                <button
+                  type="button"
+                  className="poke-btn poke-btn-secondary poke-btn-sm"
+                  onClick={() => { setAppliedVoucher(null); setVoucherInput(''); setVoucherError(null); }}
+                >
+                  {t('checkout.removeVoucher')}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="poke-btn poke-btn-primary poke-btn-sm"
+                  disabled={voucherBusy || !voucherInput.trim()}
+                  onClick={() => void applyVoucherCode(voucherInput)}
+                >
+                  {voucherBusy ? '...' : t('checkout.applyVoucher')}
+                </button>
+              )}
             </div>
-            <div style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', marginTop: '4px' }}>
-              Thanh toán bằng tiền mặt khi nhận hàng. Không hỗ trợ thanh toán trực tuyến trong giai đoạn này.
+            {voucherError && (
+              <div style={{ fontSize: '0.78rem', color: 'var(--weakness-text)', fontWeight: 700 }}>⚠️ {voucherError}</div>
+            )}
+            {appliedVoucher && (
+              <div style={{ fontSize: '0.8rem', color: 'var(--strength-text)', fontWeight: 700 }}>
+                ✓ {appliedVoucher.voucher.code}: -{formatMoney(appliedVoucher.discountAmount, currency)} ({appliedVoucher.voucher.title})
+              </div>
+            )}
+            {availableVouchers.length > 0 && !appliedVoucher && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem', marginTop: '2px' }}>
+                {availableVouchers.slice(0, 4).map(v => (
+                  <button
+                    key={v.id}
+                    type="button"
+                    className="pb-mini-btn"
+                    onClick={() => void applyVoucherCode(v.code)}
+                    title={v.description || v.title}
+                  >
+                    🎟️ {v.code} ({v.discountType === 'Percent' ? `${v.discountValue}%` : `$${v.discountValue}`})
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Payment Method Box */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+            <strong style={{ fontSize: '0.86rem', color: 'var(--text-main)' }}>{t('checkout.paymentMethod')}</strong>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.55rem' }}>
+              {paymentMethods.map(pm => {
+                const selected = paymentMethod === pm.code;
+                const icon = pm.code === 'COD' ? '💵' : pm.code === 'VNPAY' ? '🏦' : pm.code === 'MOMO' ? '📱' : '💳';
+                return (
+                  <button
+                    key={pm.code}
+                    type="button"
+                    onClick={() => setPaymentMethod(pm.code)}
+                    style={{
+                      textAlign: 'left',
+                      padding: '0.7rem 0.85rem',
+                      borderRadius: 'var(--radius-md)',
+                      backgroundColor: selected ? 'var(--well-bg)' : 'var(--card-bg)',
+                      border: selected ? '2px solid var(--accent-primary)' : '1px solid var(--border-color)',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '3px'
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.35rem' }}>
+                      <span style={{ fontWeight: 800, fontSize: '0.84rem', color: 'var(--text-main)' }}>
+                        {icon} {pm.name}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: '0.66rem',
+                          fontWeight: 800,
+                          padding: '1px 6px',
+                          borderRadius: '999px',
+                          backgroundColor: pm.isSandbox ? 'rgba(99, 91, 255, 0.14)' : 'rgba(16, 185, 129, 0.14)',
+                          color: pm.isSandbox ? '#635BFF' : '#059669'
+                        }}
+                      >
+                        {pm.badge}
+                      </span>
+                    </div>
+                    <span style={{ fontSize: '0.74rem', color: 'var(--text-secondary)' }}>
+                      {pm.description}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -460,8 +720,8 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
             disabled={submitting || !cart?.canCheckout}
           >
             {submitting
-              ? 'Đang xử lý đơn hàng...'
-              : `Đặt hàng COD (${formatMoney(cart?.totalAmount ?? 0, currency)})`}
+              ? t('checkout.placingOrder')
+              : `${paymentMethod === 'COD' ? t('checkout.placeOrderCod') : t('checkout.placeOrderOnline')} (${formatMoney(appliedVoucher ? appliedVoucher.finalTotal : (cart?.totalAmount ?? 0), currency)})`}
           </button>
         </form>
 
@@ -471,7 +731,7 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
           style={{ padding: '1.5rem', borderRadius: 'var(--radius-lg)', display: 'flex', flexDirection: 'column', gap: '1rem' }}
         >
           <h2 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-main)' }}>
-            🛍️ Tóm tắt đơn hàng ({cart?.totalItemCount ?? 0} sản phẩm)
+            {t('checkout.orderSummary')} ({cart?.totalItemCount ?? 0})
           </h2>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem', maxHeight: '420px', overflowY: 'auto' }}>
@@ -538,18 +798,24 @@ export const CheckoutPage: React.FC<CheckoutPageProps> = ({
 
           <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.9rem', display: 'flex', flexDirection: 'column', gap: '0.45rem', fontSize: '0.9rem' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-              <span>Tạm tính (Subtotal):</span>
+              <span>{t('cart.subtotal')}:</span>
               <span>{formatMoney(cart?.subtotal ?? 0, currency)}</span>
             </div>
+            {appliedVoucher && appliedVoucher.discountAmount > 0 && (
+              <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--strength-text)', fontWeight: 700 }}>
+                <span>{t('checkout.discount')} ({appliedVoucher.voucher.code}):</span>
+                <span>-{formatMoney(appliedVoucher.discountAmount, currency)}</span>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-              <span>Phí vận chuyển:</span>
+              <span>{t('cart.shippingFee')}:</span>
               <span style={{ color: cart?.isFreeShippingUnlocked ? 'var(--badge-delivered-text)' : 'inherit', fontWeight: cart?.isFreeShippingUnlocked ? 700 : 400 }}>
-                {cart?.isFreeShippingUnlocked ? 'MIỄN PHÍ' : formatMoney(cart?.shippingFee ?? 0, currency)}
+                {cart?.isFreeShippingUnlocked ? t('cart.free') : formatMoney(cart?.shippingFee ?? 0, currency)}
               </span>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px dashed var(--border-color)', paddingTop: '0.65rem', marginTop: '0.25rem', fontSize: '1.15rem', fontWeight: 800 }}>
-              <span style={{ color: 'var(--text-main)' }}>Tổng thanh toán:</span>
-              <span style={{ color: 'var(--accent-primary)' }}>{formatMoney(cart?.totalAmount ?? 0, currency)}</span>
+              <span style={{ color: 'var(--text-main)' }}>{t('cart.total')}:</span>
+              <span style={{ color: 'var(--accent-primary)' }}>{formatMoney(appliedVoucher ? appliedVoucher.finalTotal : (cart?.totalAmount ?? 0), currency)}</span>
             </div>
           </div>
         </div>

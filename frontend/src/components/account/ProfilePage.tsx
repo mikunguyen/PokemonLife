@@ -1,18 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import type { UserProfile, UpdateProfileData, ChangePasswordData } from '../../types/account';
+import type { Product } from '../../types/product';
 import { accountApi } from '../../services/accountApi';
 import type { User } from '../../types/auth';
+import { MyCustomCardsSection } from '../cards/MyCustomCardsSection';
+import { AddressBookSection } from './AddressBookSection';
 
 interface ProfilePageProps {
   currentUser: User | null;
   onNavigateTab: (tab: 'data' | 'build' | 'products' | 'manage-products' | 'my-orders') => void;
   onLogout: () => void;
+  onOpenSignIn?: () => void;
+  onAddCustomPrintToCart?: (
+    product: Product,
+    qty: number,
+    selectedSize?: string,
+    customOptions?: { customCardId?: number; customFinish?: string }
+  ) => Promise<boolean>;
 }
 
 export const ProfilePage: React.FC<ProfilePageProps> = ({
   currentUser,
   onNavigateTab,
-  onLogout
+  onLogout,
+  onOpenSignIn,
+  onAddCustomPrintToCart
 }) => {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -666,6 +678,18 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
         </div>
 
       </div>
+
+      {/* Saved Custom Card Designs Section */}
+      {onAddCustomPrintToCart && (
+        <MyCustomCardsSection
+          isAuthenticated={Boolean(currentUser)}
+          onOpenSignIn={() => (onOpenSignIn ? onOpenSignIn() : onNavigateTab('products'))}
+          onAddCustomPrintToCart={onAddCustomPrintToCart}
+        />
+      )}
+
+      {/* Saved Delivery Address Book */}
+      <AddressBookSection isAuthenticated={Boolean(currentUser)} />
 
       {/* Security Info Card */}
       <div style={{

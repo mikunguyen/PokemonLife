@@ -59,6 +59,126 @@ public static class MigrationBootstrapper
         await db.Database.MigrateAsync();
         await SeedSellerCategoriesAsync(db);
         await SeedCommissionRulesAsync(db);
+        await SeedVouchersAndGalleryAsync(db);
+    }
+
+    private static async Task SeedVouchersAndGalleryAsync(PokemonDbContext db)
+    {
+        var now = DateTime.UtcNow;
+
+        // 1. Seed starter promotional vouchers idempotently
+        var defaultVouchers = new List<DbVoucher>
+        {
+            new()
+            {
+                Code = "WELCOME5",
+                Title = "Welcome Trainer — $5 Off Sitewide",
+                Description = "Get $5.00 off orders with subtotal of $15.00 or more across Official Store and Marketplace.",
+                ScopeType = "All",
+                DiscountType = "FixedAmount",
+                DiscountValue = 5.00m,
+                MinOrderSubtotal = 15.00m,
+                UsageLimit = 500,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                Code = "POKEMON10",
+                Title = "10% Off Orders (Max $25)",
+                Description = "Save 10% (up to $25.00) on orders of $30.00+ across PokémonLife Store.",
+                ScopeType = "All",
+                DiscountType = "Percent",
+                DiscountValue = 10.00m,
+                MaxDiscountAmount = 25.00m,
+                MinOrderSubtotal = 30.00m,
+                UsageLimit = 500,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new()
+            {
+                Code = "TCG5OFF",
+                Title = "Official Store TCG Bonus — $5 Off",
+                Description = "Save $5.00 on Official PokémonLife Store orders of $25.00 or more.",
+                ScopeType = "Official",
+                DiscountType = "FixedAmount",
+                DiscountValue = 5.00m,
+                MinOrderSubtotal = 25.00m,
+                UsageLimit = 300,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            }
+        };
+
+        var existingCodes = (await db.Vouchers.Select(v => v.Code).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missingVouchers = defaultVouchers.Where(v => !existingCodes.Contains(v.Code)).ToList();
+        if (missingVouchers.Count > 0)
+        {
+            await db.Vouchers.AddRangeAsync(missingVouchers);
+            await db.SaveChangesAsync();
+        }
+
+        // 2. Seed sample secondary gallery images idempotently for featured products that lack gallery entries
+        if (!await db.ProductImages.AnyAsync())
+        {
+            var sampleGalleryBySlug = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["pokemon-sv151-charizard-ex-199-sir"] = new[]
+                {
+                    "https://images.pokemontcg.io/sv4pt5/232_hires.png",
+                    "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80"
+                },
+                ["flame-tail-streetwear-hoodie"] = new[]
+                {
+                    "https://images.unsplash.com/photo-1556821840-3a63f95609a7?auto=format&fit=crop&w=600&q=80",
+                    "https://images.unsplash.com/photo-1521572267360-ee0c2909d518?auto=format&fit=crop&w=600&q=80"
+                },
+                ["dragon-shield-matte-obsidian-black-100"] = new[]
+                {
+                    "https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=600&q=80",
+                    "https://images.unsplash.com/photo-1606167668584-78701c57f13d?auto=format&fit=crop&w=600&q=80"
+                },
+                ["vault-x-exo-tec-9-pocket-zip-binder"] = new[]
+                {
+                    "https://images.unsplash.com/photo-1589829085413-56de8ae18c73?auto=format&fit=crop&w=600&q=80"
+                }
+            };
+
+            var slugs = sampleGalleryBySlug.Keys.ToList();
+            var targetProducts = await db.Products
+                .Where(p => slugs.Contains(p.Slug))
+                .ToListAsync();
+
+            var galleryRows = new List<DbProductImage>();
+            foreach (var prod in targetProducts)
+            {
+                if (sampleGalleryBySlug.TryGetValue(prod.Slug, out var extraUrls))
+                {
+                    for (int idx = 0; idx < extraUrls.Length; idx++)
+                    {
+                        galleryRows.Add(new DbProductImage
+                        {
+                            ProductId = prod.Id,
+                            ImageUrl = extraUrls[idx],
+                            AltText = $"{prod.Name} — View {idx + 2}",
+                            SortOrder = idx + 1,
+                            CreatedAt = now
+                        });
+                    }
+                }
+            }
+
+            if (galleryRows.Count > 0)
+            {
+                await db.ProductImages.AddRangeAsync(galleryRows);
+                await db.SaveChangesAsync();
+            }
+        }
     }
 
     private static async Task SeedSellerCategoriesAsync(PokemonDbContext db)

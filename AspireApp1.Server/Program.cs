@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using AspireApp1.Server.Data;
@@ -62,9 +63,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.Cookie.Name = ".PokemonLife.Auth";
         options.Cookie.HttpOnly = true;
         options.Cookie.SameSite = SameSiteMode.Lax;
-        options.Cookie.SecurePolicy = builder.Environment.IsDevelopment()
-            ? CookieSecurePolicy.SameAsRequest
-            : CookieSecurePolicy.Always;
+        options.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
         options.Cookie.IsEssential = true;
         options.ExpireTimeSpan = TimeSpan.FromDays(14);
         options.SlidingExpiration = true;
@@ -126,6 +125,14 @@ builder.Services.AddHttpClient<PokeApiImportService>(client =>
 });
 
 var app = builder.Build();
+
+var forwardedOptions = new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+};
+forwardedOptions.KnownIPNetworks.Clear();
+forwardedOptions.KnownProxies.Clear();
+app.UseForwardedHeaders(forwardedOptions);
 
 app.UseCors();
 
@@ -2092,6 +2099,16 @@ app.MapMarketplacePhase3Api();
 app.MapMarketplacePhase4Api();
 app.MapMarketplacePhase5Api();
 app.MapTradingCardAndCustomCardApi();
+app.MapEcommerceEnhancementApi();
+app.MapPaymentApi();
+
+app.MapGet("/api/health", async ([FromServices] PokemonDbContext db) =>
+{
+    var canConnect = await db.Database.CanConnectAsync();
+    return canConnect
+        ? Results.Ok(new { status = "healthy", database = "ok", timestamp = DateTime.UtcNow })
+        : Results.Problem(statusCode: 503, title: "Unhealthy", detail: "Database connection failed.");
+}).AllowAnonymous();
 
 app.MapDefaultEndpoints();
 

@@ -113,4 +113,6 @@ public class DbProduct
     public DbUser? ApprovedByUser { get; set; }
 
     public List<DbProductModeration> ModerationHistory { get; set; } = new();
+
+    public List<DbProductImage> Images { get; set; } = new();
 }

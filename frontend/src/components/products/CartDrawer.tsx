@@ -1,6 +1,7 @@
 import React from 'react';
 import type { CartResponse } from '../../types/order';
 import { formatMoney } from '../../services/adminOrdersApi';
+import { useI18n } from '../../i18n/I18nContext';
 
 interface CartDrawerProps {
   isOpen: boolean;
@@ -31,6 +32,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   onProceedToCheckout,
   onOpenSignIn
 }) => {
+  const { t } = useI18n();
   if (!isOpen) return null;
 
   const items = cart?.items ?? [];
@@ -66,7 +68,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" strokeWidth="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
             <h2 style={{ margin: 0, fontSize: '1.25rem', color: 'var(--text-main)', fontWeight: 800 }}>
-              Giỏ hàng ({totalCount})
+              {t('cart.title')} ({totalCount})
             </h2>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -77,9 +79,9 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 style={{ padding: '4px 8px', fontSize: '0.75rem' }}
                 disabled={mutating}
                 onClick={() => void onClearCart()}
-                title="Xóa toàn bộ giỏ hàng"
+                title={t('cart.clearAll')}
               >
-                Xóa tất cả
+                {t('cart.clearAll')}
               </button>
             )}
             <button className="poke-modal-close" style={{ position: 'static' }} onClick={onClose} aria-label="Close cart">&times;</button>
@@ -150,10 +152,10 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
             <div style={{ textAlign: 'center', padding: '3.5rem 1rem', color: 'var(--text-secondary)' }}>
               <div style={{ fontSize: '2.5rem', marginBottom: '0.75rem' }}>🔐</div>
               <div style={{ fontWeight: 800, fontSize: '1.05rem', color: 'var(--text-main)', marginBottom: '0.4rem' }}>
-                Đăng nhập để sử dụng Giỏ hàng
+                {t('cart.title')}
               </div>
               <p style={{ fontSize: '0.85rem', margin: '0 0 1.25rem', lineHeight: 1.5 }}>
-                Giỏ hàng được lưu trữ an toàn theo tài khoản của bạn để giữ nguyên sản phẩm khi đăng xuất hoặc đổi thiết bị.
+                {t('cart.loginPrompt')}
               </p>
               <button
                 type="button"
@@ -163,29 +165,29 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                   onOpenSignIn();
                 }}
               >
-                Đăng nhập / Đăng ký
+                {t('cart.loginBtn')}
               </button>
             </div>
           ) : loading && items.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '3.5rem 1rem', color: 'var(--text-secondary)' }}>
               <div style={{ fontSize: '1.75rem', marginBottom: '0.5rem' }}>⏳</div>
-              <div style={{ fontWeight: 600 }}>Đang tải giỏ hàng...</div>
+              <div style={{ fontWeight: 600 }}>Loading cart...</div>
             </div>
           ) : items.length === 0 ? (
             <div style={{ textAlign: 'center', padding: '4rem 1rem', color: 'var(--text-secondary)' }}>
               <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" style={{ margin: '0 auto 1rem', display: 'block', color: 'var(--text-muted)' }}><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
               <div style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main)', marginBottom: '0.25rem' }}>
-                Giỏ hàng đang trống
+                {t('cart.emptyTitle')}
               </div>
               <p style={{ fontSize: '0.85rem', margin: '0 0 1.5rem' }}>
-                Hãy khám phá áo hoodie, mô hình và phụ kiện Pokémon chính hãng!
+                {t('cart.emptyDesc')}
               </p>
               <button
                 type="button"
                 className="poke-btn poke-btn-primary poke-btn-sm"
                 onClick={onClose}
               >
-                Tiếp tục mua sắm
+                {t('cart.continueShopping')}
               </button>
             </div>
           ) : (
@@ -344,13 +346,13 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
           }}>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginBottom: '0.75rem', fontSize: '0.85rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                <span>Tạm tính (Subtotal)</span>
+                <span>{t('cart.subtotal')}</span>
                 <span>{formatMoney(subtotal, currency)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--text-secondary)' }}>
-                <span>Phí vận chuyển (Server tính)</span>
+                <span>{t('cart.shippingFee')}</span>
                 <span style={{ color: freeShippingMet ? 'var(--badge-delivered-text)' : 'inherit', fontWeight: freeShippingMet ? 700 : 400 }}>
-                  {freeShippingMet ? 'MIỄN PHÍ' : formatMoney(shippingAmount, currency)}
+                  {freeShippingMet ? t('cart.free') : formatMoney(shippingAmount, currency)}
                 </span>
               </div>
               <div style={{
@@ -362,14 +364,14 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 fontWeight: 800,
                 color: 'var(--text-main)'
               }}>
-                <span>Tổng cộng:</span>
+                <span>{t('cart.total')}:</span>
                 <span style={{ color: 'var(--accent-primary)' }}>{formatMoney(finalTotal, currency)}</span>
               </div>
             </div>
 
             {!canCheckout && (
               <div style={{ fontSize: '0.76rem', color: 'var(--weakness-text)', marginBottom: '0.5rem', fontWeight: 600 }}>
-                ⚠️ Vui lòng xử lý các sản phẩm không đủ tồn kho trước khi đặt hàng.
+                ⚠️ {t('cart.fixStock')}
               </div>
             )}
 
@@ -383,7 +385,7 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 onProceedToCheckout();
               }}
             >
-              Tiến hành đặt hàng ({formatMoney(finalTotal, currency)}) &rarr;
+              {t('cart.checkout')} ({formatMoney(finalTotal, currency)})
             </button>
           </div>
         )}

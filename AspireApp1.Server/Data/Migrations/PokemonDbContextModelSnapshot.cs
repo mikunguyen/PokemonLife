@@ -905,6 +905,9 @@ namespace AspireApp1.Server.Data.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
@@ -972,6 +975,10 @@ namespace AspireApp1.Server.Data.Migrations
 
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("VoucherCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1078,6 +1085,80 @@ namespace AspireApp1.Server.Data.Migrations
                     b.HasIndex("SellerOrderId");
 
                     b.ToTable("OrderItems");
+                });
+
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbPaymentTransaction", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("BankCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("CardLast4")
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FailureReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TransactionCode")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("Status");
+
+                    b.HasIndex("TransactionCode")
+                        .IsUnique();
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PaymentTransactions");
                 });
 
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbPokemon", b =>
@@ -1576,6 +1657,37 @@ namespace AspireApp1.Server.Data.Migrations
                     b.HasIndex("ProductSource", "ApprovalStatus");
 
                     b.ToTable("Products");
+                });
+
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbProductImage", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AltText")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ImageUrl")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ProductId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId", "SortOrder");
+
+                    b.ToTable("ProductImages");
                 });
 
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbProductModeration", b =>
@@ -2249,6 +2361,9 @@ namespace AspireApp1.Server.Data.Migrations
                     b.Property<DateTime?>("DeliveredAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<decimal>("NetSellerAmount")
                         .HasColumnType("decimal(18,2)");
 
@@ -2329,6 +2444,10 @@ namespace AspireApp1.Server.Data.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("VoucherCode")
+                        .HasMaxLength(40)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
@@ -2674,6 +2793,51 @@ namespace AspireApp1.Server.Data.Migrations
                     b.ToTable("Users");
                 });
 
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbUserAddress", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PhoneNumber")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RecipientName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ShippingAddress")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("UserAddresses");
+                });
+
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbUserTeam", b =>
                 {
                     b.Property<int>("Id")
@@ -2839,6 +3003,121 @@ namespace AspireApp1.Server.Data.Migrations
                     b.ToTable("VersionGroups");
                 });
 
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbVoucher", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("CreatedByUserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DiscountType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("DiscountValue")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("MaxDiscountAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("MinOrderSubtotal")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("ScopeType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("SellerId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("StartsAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("UsageLimit")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UsedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Code")
+                        .IsUnique();
+
+                    b.HasIndex("CreatedByUserId");
+
+                    b.HasIndex("IsActive");
+
+                    b.HasIndex("SellerId");
+
+                    b.ToTable("Vouchers");
+                });
+
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbVoucherRedemption", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("DiscountAmount")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<int>("OrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("SellerOrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("UserId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("VoucherId")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OrderId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("VoucherId", "UserId");
+
+                    b.ToTable("VoucherRedemptions");
+                });
+
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbBuildPokemonSnapshot", b =>
                 {
                     b.HasOne("AspireApp1.Server.Data.Entities.DbPokemon", "Pokemon")
@@ -2995,6 +3274,25 @@ namespace AspireApp1.Server.Data.Migrations
                     b.Navigation("SellerOrder");
                 });
 
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbPaymentTransaction", b =>
+                {
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbOrder", "Order")
+                        .WithMany("PaymentTransactions")
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbPokemon", b =>
                 {
                     b.HasOne("AspireApp1.Server.Data.Entities.DbPokemonSpecies", "Species")
@@ -3113,6 +3411,17 @@ namespace AspireApp1.Server.Data.Migrations
                     b.Navigation("ApprovedByUser");
 
                     b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbProductImage", b =>
+                {
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbProduct", "Product")
+                        .WithMany("Images")
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbProductModeration", b =>
@@ -3409,6 +3718,17 @@ namespace AspireApp1.Server.Data.Migrations
                     b.Navigation("Seller");
                 });
 
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbUserAddress", b =>
+                {
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbUserTeam", b =>
                 {
                     b.HasOne("AspireApp1.Server.Data.Entities.DbUser", "User")
@@ -3450,6 +3770,50 @@ namespace AspireApp1.Server.Data.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbVoucher", b =>
+                {
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbUser", "CreatedByUser")
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbSeller", "Seller")
+                        .WithMany()
+                        .HasForeignKey("SellerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("CreatedByUser");
+
+                    b.Navigation("Seller");
+                });
+
+            modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbVoucherRedemption", b =>
+                {
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbOrder", "Order")
+                        .WithMany()
+                        .HasForeignKey("OrderId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("AspireApp1.Server.Data.Entities.DbVoucher", "Voucher")
+                        .WithMany()
+                        .HasForeignKey("VoucherId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Order");
+
+                    b.Navigation("User");
+
+                    b.Navigation("Voucher");
+                });
+
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbAbility", b =>
                 {
                     b.Navigation("PokemonAbilities");
@@ -3476,6 +3840,8 @@ namespace AspireApp1.Server.Data.Migrations
                 {
                     b.Navigation("Items");
 
+                    b.Navigation("PaymentTransactions");
+
                     b.Navigation("SellerOrders");
                 });
 
@@ -3499,6 +3865,8 @@ namespace AspireApp1.Server.Data.Migrations
 
             modelBuilder.Entity("AspireApp1.Server.Data.Entities.DbProduct", b =>
                 {
+                    b.Navigation("Images");
+
                     b.Navigation("ModerationHistory");
                 });
 
